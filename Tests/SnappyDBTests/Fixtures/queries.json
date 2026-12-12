@@ -1,0 +1,20 @@
+{
+  "items": [
+    {"id": 1, "title": "Apple", "done": true, "priority": 3, "score": 1.5, "tags": ["a"], "owner": {"name": "Ann"}},
+    {"id": 2, "title": "apple", "done": false, "priority": 1, "score": 2, "tags": [], "owner": {"name": "Bo"}},
+    {"id": 3, "title": "Banana", "done": true, "score": -1, "tags": []},
+    {"id": 4, "title": "éclair", "done": false, "priority": 2, "score": 1.5, "tags": []},
+    {"id": 10, "title": "Zucchini", "done": false, "priority": 1, "score": 2, "tags": [], "owner": {"name": "Ann"}}
+  ],
+  "cases": [
+    {"where": [], "sort": [], "ids": [1, 2, 3, 4, 10]},
+    {"where": [["done", "eq", true]], "sort": [], "ids": [1, 3]},
+    {"where": [["priority", "eq", null]], "sort": [], "ids": [3]},
+    {"where": [["priority", "ne", null]], "sort": [["priority", "desc"]], "ids": [1, 4, 2, 10]},
+    {"where": [["score", "ge", 1.5]], "sort": [["score", "asc"], ["title", "asc"]], "ids": [1, 4, 10, 2]},
+    {"where": [["title", "contains", "pp"]], "sort": [], "ids": [1, 2]},
+    {"where": [["owner.name", "eq", "Ann"]], "sort": [], "ids": [1, 10]},
+    {"where": [], "sort": [["owner.name", "asc"]], "ids": [3, 4, 1, 10, 2]},
+    {"where": [["id", "gt", 2]], "sort": [], "limit": 2, "offset": 1, "ids": [4, 10]}
+  ]
+}

@@ -1,0 +1,79 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  swift:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+
+  # Runs Supabase/schema.sql on plain Postgres, with a stand-in for Supabase's auth schema and roles
+  schema:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stand-in auth schema
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon; create role authenticated;
+          create schema auth;
+          create table auth.users (id uuid primary key);
+          create function auth.uid() returns uuid language sql stable as $$
+            select nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')::uuid $$;
+          grant usage on schema auth to anon, authenticated;
+          grant execute on function auth.uid() to anon, authenticated;
+          SQL
+      - name: Schema runs, twice
+        run: |
+          psql -v ON_ERROR_STOP=1 -f Supabase/schema.sql
+          psql -v ON_ERROR_STOP=1 -f Supabase/schema.sql
+      - name: Schema behaves
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          insert into auth.users values ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000002');
+          set role authenticated;
+          select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000001"}', false);
+          insert into public.snappy_objects (collection, id, payload, version) values
+            ('Job', '1', '{"id":1,"name":"new","owner":{"name":"Ann"}}', 2),
+            ('Job', '2', '{"id":2,"name":"b","owner":{"name":"Bo"}}', 1),
+            ('Job', '10', '{"id":10,"name":"c","owner":{"name":"Ann"}}', 1);
+          insert into public.snappy_objects (collection, id, payload, version) values
+            ('Obj', '{"a":2}', '{}', 1), ('Obj', '5', '{}', 1), ('Obj', '{"a":1}', '{}', 1);
+          do $$ begin
+            insert into public.snappy_objects (collection, id, payload, version) values ('Job', '1', '{"id":1,"title":"old"}', 1)
+              on conflict (user_id, collection, id) do update set payload = excluded.payload, version = excluded.version;
+            raise exception 'an older version replaced a newer row';
+          exception when others then
+            if sqlerrm <> 'snappy_newer_version' then raise; end if;
+          end $$;
+          do $$ begin
+            assert (select version from public.snappy_objects where id = '1') = 2, 'the refused row changed';
+            assert (select string_agg(id, ',') from public.snappy_query('Job', '[{"path":["owner","name"],"op":"eq","value":"Ann"}]')) = '1,10', 'nested condition';
+            assert (select string_agg(id, ',') from public.snappy_query('Job', '[]', '[{"path":["owner","name"],"desc":true}]')) = '2,1,10', 'nested sort';
+            assert public.snappy_count('Job', '[{"path":["id"],"op":"ge","value":2}]') = 2, 'count';
+            assert (select string_agg(id, ',') from public.snappy_query('Job', '[{"path":["name"],"op":"contains","value":"e"}]')) = '1', 'contains';
+            assert (select string_agg(id, ',') from public.snappy_query('Job', '[]', '[{"path":["missing"]}]')) = '1,2,10', 'nulls tie, then id order';
+            assert (select string_agg(id, ',') from public.snappy_query('Job', '[]', '[]', 1, 1)) = '2', 'paging';
+            assert (select string_agg(id, ',') from public.snappy_query('Obj')) = '5,{"a":1},{"a":2}', 'struct ids order as text after numbers';
+            assert (select string_agg(id, ',') from public.snappy_pull('Job')) = '1,2,10', 'pull order: a refused write leaves the row where it was';
+          end $$;
+          select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000002"}', false);
+          do $$ begin
+            assert (select count(*) from public.snappy_objects) = 0, 'another user sees rows';
+          end $$;
+          SQL

@@ -1,0 +1,31 @@
+name: SnappyNotes
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "26.0"
+packages:
+  SnappyDB:
+    path: ..
+targets:
+  SnappyNotes:
+    type: application
+    platform: iOS
+    sources:
+      - path: SnappyNotes
+      - path: SnappyNotes/Supabase.plist
+        optional: true
+        buildPhase: resources
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        PRODUCT_BUNDLE_IDENTIFIER: "com.example.SnappyDBExample.$(DEVELOPMENT_TEAM:default=local)"
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - package: SnappyDB
+        product: SnappyDB
+      - package: SnappyDB
+        product: SnappyDBAdvanced
+      - package: SnappyDB
+        product: SnappyDBSupabase
