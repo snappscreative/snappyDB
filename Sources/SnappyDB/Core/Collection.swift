@@ -118,6 +118,15 @@ package actor Collection<T: Storable> {
         notify()
     }
 
+    // Nothing is reset unless every file was copied
+    package func reset(keepingCopyIn folder: URL) throws -> [URL] {
+        let copies = try wipes.guarded(T.storageName, operation: #function) {
+            try FileOps.copy((movable.filter { try $0.exists() } + [backend]).flatMap { try $0.storedFiles() }, into: folder)
+        }
+        try reset()
+        return copies
+    }
+
     package func restoreBackup() throws {
         try run { try backend.restoreBackup() }
         notify()

@@ -27,6 +27,8 @@ package protocol StoreBackend<T>: AnyObject {
     func modified() throws -> Date
     // Fills a backend that has no file yet, all or nothing; queued for the remote when this is a cache
     func importAll(_ objects: [T], queued: Bool) throws
+    // The files that hold the data now, for copying them aside before a reset
+    func storedFiles() throws -> [URL]
     // The stored file and its copies, after the data moved to another backend
     func removeFiles() throws
 }
@@ -165,6 +167,10 @@ package final class FileCollection<T: Storable>: StoreBackend {
 
     package func modified() throws -> Date {
         try files.modificationDate(fileName) ?? .distantPast
+    }
+
+    package func storedFiles() throws -> [URL] {
+        try files.storedFiles(fileName)
     }
 
     // The file is written atomically, so a crash leaves no file or all of it

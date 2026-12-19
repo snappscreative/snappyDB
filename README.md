@@ -89,7 +89,26 @@ struct Note: Storable {
 }
 ```
 
-**Errors.** Data that can't be read is never written over. `error.canReset` says when `reset()` is the way out. `error.needsAppUpdate` covers data written by a newer version of the app. `deviceLocked` means try again after the first unlock.
+**Live lists.** A `LiveCollection` keeps a service's objects current on the main actor, the same way for a file, a database and Supabase.
+
+```swift
+let recent = LiveCollection(notes, matching: Query().sorted(by: "title").limit(50))
+
+List(recent.items) { Text($0.title) }                                  // SwiftUI updates by itself
+
+override func updateProperties() {                                     // and so does UIKit, when items is read here
+    super.updateProperties()
+    show(recent.items)
+}
+
+recent.show(Query().sorted(by: "title").limit(100))                    // the next page, a search, another order
+```
+
+`isLoaded` tells "still loading" from "empty", and `error` says why the data couldn't be read. Letting go of the collection ends it.
+
+**Which storage?** One value: `SingleValueService`. A short list that is loaded whole: `Service`. A list that keeps growing: `Service(database:)`, shown with a limit. Images and recordings: `BlobService`.
+
+**Errors.** Data that can't be read is never written over. `error.canReset` says when `reset()` is the way out. `reset(keepingCopyIn:)` copies the damaged file to a folder first. `error.needsAppUpdate` covers data written by a newer version of the app. `deviceLocked` means try again after the first unlock.
 
 **Sign-out.** `try await SnappyOperation.wipe().run()` deletes every file, UserDefaults value and Keychain key SnappyDB made. Keys go last, only once the files are gone. Open services start empty.
 

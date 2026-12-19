@@ -13,6 +13,8 @@ package protocol ByteStore: AnyObject {
     func restoreBackup(_ name: String, validate: (Data) throws -> Void) throws
     func hasEncryptedCopies(_ name: String) -> Bool
     func deleteKey() throws
+    // The file that holds the value; none in UserDefaults
+    func storedFiles(_ name: String) throws -> [URL]
     // Another process may write it too, so a write reads it again first
     var isShared: Bool { get }
 }
@@ -92,6 +94,10 @@ package final class FileStore: ByteStore {
                 try FileManager.default.removeItem(at: url)
             }
         }
+    }
+
+    package func storedFiles(_ name: String) throws -> [URL] {
+        [try fileURL(name)].filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     // Removes the folder with every file and copy in it
@@ -282,6 +288,19 @@ package enum FileOps {
     package static func replace(_ url: URL, with source: URL) throws {
         guard rename(source.path, url.path) == 0 else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)])
+        }
+    }
+
+    // Each copy starts with the time, so an older one is never replaced
+    package static func copy(_ urls: [URL], into folder: URL) throws -> [URL] {
+        guard !urls.isEmpty else { return [] }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let prefix = "\(stamp)-\(UUID().uuidString.prefix(4))-"
+        return try urls.map { url in
+            let copy = folder.appendingPathComponent(prefix + url.lastPathComponent)
+            try FileManager.default.copyItem(at: url, to: copy)
+            return copy
         }
     }
 

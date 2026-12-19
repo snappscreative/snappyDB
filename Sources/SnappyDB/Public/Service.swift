@@ -134,6 +134,13 @@ public struct Service<T: Storable>: ServiceProtocol {
         try await collection().reset()
     }
 
+    /// Copies the stored file into a folder, then resets. Returns the copies: none when nothing was stored yet.
+    /// Throws without resetting when the copy fails. An encrypted file is copied as it is, so it can only be read with its key.
+    @discardableResult
+    public func reset(keepingCopyIn folder: URL) async throws -> [URL] {
+        try await collection().reset(keepingCopyIn: folder)
+    }
+
     /// Puts back the data from before the last migration and migrates it again; saves made since then are lost.
     public func restoreMigrationCopy() async throws {
         try await collection().restoreMigrationCopy()

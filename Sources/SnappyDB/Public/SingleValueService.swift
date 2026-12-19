@@ -84,6 +84,13 @@ open class SingleValueService<T: Codable & Sendable>: SingleValueServiceProtocol
         try state.get().reset()
     }
 
+    /// Copies the stored file into a folder, then resets. Returns the copies: none when nothing was stored yet, or the value is in UserDefaults.
+    /// Throws without resetting when the copy fails. An encrypted file is copied as it is, so it can only be read with its key.
+    @discardableResult
+    open func reset(keepingCopyIn folder: URL) async throws -> [URL] {
+        try state.get().reset(keepingCopyIn: folder)
+    }
+
     /// Puts back the value from before the last migration and migrates it again; a save made since then is lost.
     open func restoreMigrationCopy() async throws {
         try state.get().restore(snapshot: true)
@@ -208,6 +215,12 @@ package final class ValueState<T: Codable & Sendable>: @unchecked Sendable {
             isLoaded = true
             SnappyEvent.send("reset", collection: name)
         }
+    }
+
+    func reset(keepingCopyIn folder: URL) throws -> [URL] {
+        let copies = try locked { try FileOps.copy(store.storedFiles(fileName), into: folder) }
+        try reset()
+        return copies
     }
 
     // Only a copy that can be read replaces the value

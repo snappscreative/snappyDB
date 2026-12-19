@@ -50,6 +50,8 @@ package final class DefaultsStore: ByteStore {
         try delete(name)
     }
 
+    package func storedFiles(_ name: String) throws -> [URL] { [] }
+
     package func writeSnapshot(_ raw: Data, of name: String) throws {
         defaults.set(raw, forKey: key(name) + ".premigration")
     }

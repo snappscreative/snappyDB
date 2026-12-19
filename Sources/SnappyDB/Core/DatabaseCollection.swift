@@ -193,6 +193,12 @@ package final class DatabaseCollection<T: Storable>: StoreBackend {
         }.max() ?? .distantPast
     }
 
+    // The WAL can hold writes the main file doesn't have yet, so both are needed
+    package func storedFiles() throws -> [URL] {
+        let url = try url()
+        return [url, URL(fileURLWithPath: url.path + "-wal")].filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
     // Built in a new file beside this one and renamed into place once complete, so a crash leaves no database or all of it
     package func importAll(_ objects: [T], queued: Bool) throws {
         let url = try url()
