@@ -108,8 +108,13 @@ package actor Collection<T: Storable> {
         notify()
     }
 
+    // A file another backend left, not moved in yet, is part of the stored data. It goes without being read: a damaged one would otherwise block the move, and so the reset, for good
     package func reset() throws {
-        try run { try backend.reset() }
+        try wipes.guarded(T.storageName, operation: #function) {
+            for source in movable where try source.exists() { try source.removeFiles() }
+            checkedMove = true
+            try backend.reset()
+        }
         notify()
     }
 

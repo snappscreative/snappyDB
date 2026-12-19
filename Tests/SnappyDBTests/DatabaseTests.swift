@@ -131,6 +131,17 @@ private struct DocNoStep: Storable {
         #expect(try await store.fetchAll().isEmpty)
     }
 
+    // A damaged file left by the other backend blocks the move, and only a reset gets past it
+    @Test func resetGetsPastADamagedFileFromBeforeTheSwitch() async throws {
+        let location = tempLocation()
+        try Data("nope".utf8).write(to: location.url().appendingPathComponent("Note.json"))
+        let store = makeDatabase(location)
+        await #expect(throws: SnappyError.corrupted) { try await store.fetchAll() }
+        try await store.reset()
+        #expect(try await store.fetchAll().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: try location.url().appendingPathComponent("Note.json").path))
+    }
+
     @Test func anotherDatabaseIsCorrupted() async throws {
         let location = tempLocation()
         let other = try SQLiteDatabase(path: databaseURL(location).path)

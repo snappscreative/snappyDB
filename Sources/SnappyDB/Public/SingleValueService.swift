@@ -104,7 +104,7 @@ open class SingleValueService<T: Codable & Sendable>: SingleValueServiceProtocol
         case .file(let location, _, _): key = "value:" + location.id + "/" + name
         case .defaults(let suite, _, _): key = "defaults:" + (suite ?? "standard") + "/" + name
         }
-        return Registry.shared(key: key, signature: "\(String(reflecting: T.self)) \(kind)") {
+        return Registry.shared(key: key, signature: "\(String(reflecting: T.self)) \(kind.options)") {
             ValueState<T>(name: name, store: store(name: name, kind: kind, defaults: defaults, environment: environment), fileName: kind.isFile ? name + ".json" : name, wipes: environment.wipes)
         }
     }
@@ -134,6 +134,14 @@ extension SingleValueService.Kind {
     var isFile: Bool {
         if case .file = self { return true }
         return false
+    }
+
+    // What two services for one value have to agree on. The location isn't in it: it's in the key, where a folder written with and without a trailing slash is the same
+    var options: String {
+        switch self {
+        case .file(_, let encrypted, let backups): return "file encrypted: \(encrypted) backups: \(backups)"
+        case .defaults(_, let encrypted, let accessGroup): return "defaults encrypted: \(encrypted) accessGroup: \(accessGroup ?? "none")"
+        }
     }
 }
 

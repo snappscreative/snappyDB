@@ -148,4 +148,12 @@ private func settingsURL(_ location: Location) throws -> URL {
         await #expect(throws: SnappyError.corrupted) { try await service.restoreBackup() }
         #expect(try await makeSettings(location, backup: true).load() == Settings(count: 2))
     }
+
+    @Test func aTrailingSlashIsTheSameFolder() async throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        let plain = makeValue(Int.self, name: "Count", location: .directory(URL(fileURLWithPath: path, isDirectory: false)))
+        let slashed = makeValue(Int.self, name: "Count", location: .directory(URL(fileURLWithPath: path, isDirectory: true)))
+        try await plain.save(3)
+        #expect(try await slashed.load() == 3)
+    }
 }
