@@ -11,6 +11,19 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift test
 
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: ./gradlew :snappydb:test :snappydb-android:assembleRelease :snappydb-android:compileDebugAndroidTestKotlin
+
   # Runs Supabase/schema.sql on plain Postgres, with a stand-in for Supabase's auth schema and roles
   schema:
     runs-on: ubuntu-latest

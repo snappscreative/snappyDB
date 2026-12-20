@@ -1,6 +1,6 @@
 # SnappyDB
 
-Typed storage for Swift apps, in three tiers. Start with JSON files and SQLite, add encryption and iCloud when the data needs protecting, and sync with Supabase when it needs a server. Each tier uses the same `Service` calls, so moving up a tier is a one-line change.
+Typed storage for Swift apps, in three tiers, and [for Android](Android/README.md) with the same files and tables. Start with JSON files and SQLite, add encryption and iCloud when the data needs protecting, and sync with Supabase when it needs a server. Each tier uses the same `Service` calls, so moving up a tier is a one-line change.
 
 | <img src="docs/images/basic.gif" width="240"> | <img src="docs/images/advanced.gif" width="240"> | <img src="docs/images/supabase.gif" width="240"> |
 |:---:|:---:|:---:|
@@ -151,6 +151,7 @@ try await tasks.sync()                                  // push the queue, pull 
 - Rows are pulled in the order the database committed them, so a slow transaction is never skipped. A transaction left open anywhere on the database holds pulls back until it ends.
 - An older app version can't overwrite a row a newer one wrote. `save(_:to: .remote)` throws `newerVersion`. A queued change is held on the device, while the rest of the queue uploads and the pull still runs. `sync()` then throws `newerVersion`, so you can ask the user to update. After the update, the held change uploads and replaces the row.
 - Local data of a type that moves to Supabase is queued for upload once.
+- `Supabase/spaces.sql` adds shared data: a space with members, roles and rules for each collection, for a league, a club or a team. The SQL is ready; the Swift and Kotlin calls for it come in 1.2.
 - `schema.sql` lets the publishable key insert into `snappy_events`, for `SupabaseReporter`. Without the reporter, revoke that grant, as the comment in the file says.
 
 ## Prototyping

@@ -107,6 +107,15 @@ private func comparison(_ op: String) -> Comparison {
         #expect(opened.data == (try fixture("settings.json")))
     }
 
+    // Ids are keys in Supabase, so Android has to write the same text
+    @Test func textIsWhatAndroidWrites() throws {
+        let cases = try #require(JSONSerialization.jsonObject(with: fixture("encoding.json")) as? [[String: Any]])
+        let first = try #require(cases[0]["value"] as? [String: Int]), numbers = try #require(cases[1]["value"] as? [Double]), text = try #require(cases[3]["value"] as? String)
+        #expect(try JSONFile.text(first) == cases[0]["text"] as? String)
+        #expect(try JSONFile.text(numbers) == cases[1]["text"] as? String)
+        #expect(try JSONFile.text(text) == cases[3]["text"] as? String)
+    }
+
     @Test func databaseHasTheCheckedInSchema() async throws {
         let location = tempLocation()
         try await database(Note.self, location).save(Note(title: "a"))
