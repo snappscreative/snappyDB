@@ -29,7 +29,7 @@ create table t.ids (space uuid, other uuid);
 grant select on t.ids to authenticated;
 create function t.s() returns uuid language sql stable as $$ select space from t.ids $$;
 
-insert into auth.users select t.u(n) from generate_series(1, 6) n;
+insert into auth.users select t.u(n) from generate_series(1, 6) n on conflict do nothing;
 insert into t.ids select
   public.snappy_space_create('Indoor league', 'WINTER-26', '{"Game": {"read": "member", "write": "admin"}, "Rsvp": {"read": "member", "write": "owner"}, "Rating": {"read": "owner", "write": "owner"}, "Audit": {"read": "admin", "write": "admin"}, "Chat": {"read": "member", "write": "member"}}'),
   public.snappy_space_create('Another club', 'OTHER-26', '{"Game": {"read": "member", "write": "admin"}}');
