@@ -36,6 +36,7 @@ public struct Service<T: Storable>: ServiceProtocol {
         case file(encrypted: Bool, backups: Bool, accessGroup: String?)
         case database
         case remote(id: String)
+        case shared(id: String, space: String)
     }
 
     package let storage: Result<Collection<T>, SnappyError>
@@ -60,7 +61,9 @@ public struct Service<T: Storable>: ServiceProtocol {
             return
         }
         let signature = "\(String(reflecting: T.self)) \(kind)"
-        self.storage = Registry.shared(key: location.id + "/" + T.storageName, signature: signature) {
+        var file = T.storageName
+        if case .shared(_, let space) = kind { file += "." + space }
+        self.storage = Registry.shared(key: location.id + "/" + file, signature: signature) {
             Service.make(kind, location: location, remote: remote, environment: environment)
         }
     }
@@ -191,6 +194,10 @@ public struct Service<T: Storable>: ServiceProtocol {
             return Collection(backend: database, movable: [file(encrypted: false, backups: false, accessGroup: nil), cache], wipes: wipes)
         case .remote:
             return Collection(backend: cache, cache: cache, remote: remote, movable: [file(encrypted: false, backups: false, accessGroup: nil), database], wipes: wipes)
+        case .shared(_, let space):
+            // Nothing moves in: what the user kept on the device isn't for the whole space
+            let cache = DatabaseCollection<T>(folder: folder, wipes: wipes, synced: true, space: space)
+            return Collection(backend: cache, cache: cache, remote: remote, movable: [], wipes: wipes)
         }
     }
 }

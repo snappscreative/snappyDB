@@ -35,7 +35,8 @@ internal interface StoreBackend<T : Storable> {
 // An object as it's stored: its JSON, and its id as JSON text
 internal fun <T : Storable> Model<T>.row(value: T): CompiledQuery.Row<T> {
     val json = JsonFile.element(codec, value) as JsonObject
-    return CompiledQuery.Row(value, json, JsonFile.text(json["id"] ?: throw SnappyError.invalidQuery("$storageName has no id in its JSON")))
+    // A computed id, such as a MemberKeyed one, isn't in the JSON
+    return CompiledQuery.Row(value, json, JsonFile.text(json["id"] ?: JsonFile.element(value.id)))
 }
 
 // One JSON file per type, <storageName>.json, held in memory once read

@@ -68,7 +68,7 @@ class FixtureTests {
         for (case in (JsonFile.parse(String(fixture("encoding.json"))) as JsonArray).map { it as JsonObject }) {
             assertEquals((case["text"] as JsonPrimitive).content, JsonFile.text(case.getValue("value")))
         }
-        assertEquals("[1e+20,-0,1]", JsonFile.text(SupabaseClient.json(listOf(1e20, -0.0, 1.0))))
+        assertEquals("[1e+20,-0,1]", JsonFile.text(SupabaseApi.json(listOf(1e20, -0.0, 1.0))))
         assertEquals("\"ABCDEF00-1234-5678-9ABC-DEF012345678\"", CompiledQuery.idText(UUID.fromString("abcdef00-1234-5678-9abc-def012345678")))
         assertEquals("787881600.25", JsonFile.text(JsonFile.element(DateSerializer, Instant.ofEpochMilli(1766188800250))))
         assertEquals("\"AQL6\\/w==\"", JsonFile.text(JsonFile.element(DataSerializer, byteArrayOf(1, 2, -6, -1))))

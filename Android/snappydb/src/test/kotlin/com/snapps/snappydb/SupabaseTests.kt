@@ -55,7 +55,7 @@ internal class MockSupabase : Transport {
         gates.remove(path)?.let { (entered, release) -> entered.complete(Unit); release.await() }
         if (failure is SnappyError) throw failure
         if (failure is Int) return Transport.Response(failure, """{"message":"mock failure"}""")
-        val user = headers["Authorization"]?.removePrefix("Bearer ")?.let(SupabaseClient::subject)
+        val user = headers["Authorization"]?.removePrefix("Bearer ")?.let(SupabaseApi::subject)
         val json = JsonFile.parse(body)
         if (path == "snappy_events") return Transport.Response(201, "").also { events += (json as JsonObject) to (user != null) }
         if (user == null) return Transport.Response(401, """{"message":"JWT required"}""")
@@ -97,7 +97,7 @@ internal class MockSupabase : Transport {
         return compiled.run(rows.values.filter { it.user == user && it.collection == text(p, "p_collection") && !it.deleted }.map { CompiledQuery.Row(it, it.payload as JsonObject, it.id) })
     }
 
-    private fun encode(rows: List<Row>) = JsonFile.text(JsonArray(rows.map { SupabaseClient.json(mapOf(
+    private fun encode(rows: List<Row>) = JsonFile.text(JsonArray(rows.map { SupabaseApi.json(mapOf(
         "id" to it.id, "collection" to it.collection, "version" to it.version, "deleted" to it.deleted, "payload" to it.payload, "xid" to it.tick.toString(), "row_key" to it.key)) }))
 }
 
@@ -229,8 +229,8 @@ class SupabaseTests {
     }
 
     @Test fun tokenSubjectIsRead() {
-        assertEquals("ann", SupabaseClient.subject(server.token("ann")))
-        for (bad in listOf("", "a.b", "a.!!.c", "h." + Base64.getUrlEncoder().encodeToString("[]".toByteArray()) + ".s")) assertNull(SupabaseClient.subject(bad))
+        assertEquals("ann", SupabaseApi.subject(server.token("ann")))
+        for (bad in listOf("", "a.b", "a.!!.c", "h." + Base64.getUrlEncoder().encodeToString("[]".toByteArray()) + ".s")) assertNull(SupabaseApi.subject(bad))
     }
 
     // Versions

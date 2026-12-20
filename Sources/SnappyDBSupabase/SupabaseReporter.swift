@@ -8,13 +8,13 @@ import SnappyDB
 public struct SupabaseReporter: Sendable {
 
     // MARK: Private Properties
-    private let client: SupabaseClient
+    private let api: SupabaseAPI
     private let table: String
     private let app: [String: String]
 
     // MARK: init
     public init(connection: SupabaseConnection, table: String = "snappy_events") {
-        self.client = SupabaseClient(connection: connection, collection: "")
+        self.api = SupabaseAPI(connection: connection)
         self.table = table
         let info = Bundle.main.infoDictionary
         self.app = ["app": Bundle.main.bundleIdentifier ?? "unknown",
@@ -31,7 +31,7 @@ public struct SupabaseReporter: Sendable {
         row["collection"] = event.collection ?? NSNull()
         row["details"] = event.details
         guard let body = try? JSONSerialization.data(withJSONObject: row) else { return }
-        let client = client, table = table
-        Task.detached(priority: .background) { try? await client.insertEvent(body, table: table) }
+        let api = api, table = table
+        Task.detached(priority: .background) { _ = try? await api.send(path: "rest/v1/\(table)", body: body, prefer: "return=minimal", signedIn: false) }
     }
 }

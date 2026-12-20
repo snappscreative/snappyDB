@@ -15,7 +15,24 @@ class SnappyError private constructor(val kind: Kind, private val number: Int? =
         MISCONFIGURED,
         /** Another Supabase user is signed in than the one the cache belongs to. Every call throws it until [SnappyOperation.wipe]; signed out, local reads still work. */
         DIFFERENT_USER,
+        /** The user isn't in the space, or was removed. The phone's copy of its data is gone. */
+        NOT_MEMBER,
+        /** The user joined the space and waits for an admin. */
+        PENDING_APPROVAL,
+        /** The user's role, or the collection's rule, doesn't allow it. A queued change that was refused has been undone on the phone. */
+        NOT_ALLOWED,
+        /** The app's own database trigger refused it; [reason] is its message. A queued change that was refused has been undone on the phone. */
+        REFUSED,
+        WRONG_CODE, NAME_REQUIRED,
+        /** The space would have no admin left. */
+        LAST_ADMIN,
+        /** Another space uses this join code. */
+        CODE_TAKEN,
+        CODE_TOO_SHORT,
     }
+
+    /** What the app's own trigger said, for REFUSED. */
+    val reason get() = detail.takeIf { kind == Kind.REFUSED }
 
     /** The newer schema found, for UNSUPPORTED_SCHEMA. */
     val schema get() = number.takeIf { kind == Kind.UNSUPPORTED_SCHEMA }
@@ -66,6 +83,15 @@ class SnappyError private constructor(val kind: Kind, private val number: Int? =
             Kind.HTTP_STATUS -> "Supabase answered with status $number" + because()
             Kind.MISCONFIGURED -> "The same file is already open with other options" + because()
             Kind.DIFFERENT_USER -> "Another Supabase user is signed in than the one this cache belongs to. Run SnappyOperation.wipe() at sign-out, then sync again."
+            Kind.NOT_MEMBER -> "The user isn't in this space."
+            Kind.PENDING_APPROVAL -> "An admin hasn't approved the user for this space yet."
+            Kind.NOT_ALLOWED -> "The space doesn't allow this" + because()
+            Kind.REFUSED -> "The server refused the change" + because()
+            Kind.WRONG_CODE -> "No space has this join code."
+            Kind.NAME_REQUIRED -> "A name is required to join."
+            Kind.LAST_ADMIN -> "The space needs another admin first."
+            Kind.CODE_TAKEN -> "Another space already uses this join code."
+            Kind.CODE_TOO_SHORT -> "A join code needs at least 6 characters."
         }
 
     private fun because() = detail?.let { ": ${it.removeSuffix(".")}." } ?: "."
@@ -78,6 +104,8 @@ class SnappyError private constructor(val kind: Kind, private val number: Int? =
     internal companion object {
         fun corrupted(cause: Throwable? = null) = SnappyError(Kind.CORRUPTED, cause = cause)
         fun of(kind: Kind, cause: Throwable? = null) = SnappyError(kind, cause = cause)
+        fun notAllowed(detail: String? = null) = SnappyError(Kind.NOT_ALLOWED, detail = detail)
+        fun refused(message: String?) = SnappyError(Kind.REFUSED, detail = message)
         fun unsupportedSchema(schema: Int) = SnappyError(Kind.UNSUPPORTED_SCHEMA, schema)
         fun newerVersion(version: Int) = SnappyError(Kind.NEWER_VERSION, version)
         fun migrationFailed(version: Int, reason: String? = null) = SnappyError(Kind.MIGRATION_FAILED, version, reason)

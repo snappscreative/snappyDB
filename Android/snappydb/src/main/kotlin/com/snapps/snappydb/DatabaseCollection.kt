@@ -18,6 +18,8 @@ internal class DatabaseCollection<T : Storable>(
     private val driver: SqliteDriver,
     wipes: WipeCounter,
     private val synced: Boolean = false,
+    // A space's cache has its own file, beside the user's personal one
+    private val space: String? = null,
 ) : StoreBackend<T> {
     private val watch = WipeWatch(wipes)
     private var database: SqliteDatabase? = null
@@ -177,10 +179,37 @@ internal class DatabaseCollection<T : Storable>(
 
     class Applied<T>(val objects: List<T>, val newer: Int?)
 
+    // A queued change the remote refused for good: it leaves the queue and the remote's row comes back, or the object goes when there is none the user may see.
+    // One saved again meanwhile stays as it is
+    fun undo(change: PendingChange, row: RemoteRow?) = open().run { transaction {
+        run("DELETE FROM pending WHERE id = ? AND seq = ?", Scalar.Text(change.id), Scalar.Integer(change.sequence))
+        var queued = false
+        run(IS_QUEUED, Scalar.Text(change.id)) { queued = true }
+        if (!queued) {
+            if (row?.payload != null && row.version <= model.version) run(UPSERT, Scalar.Text(row.id), Scalar.Text(JsonFile.text(model.row(migrated(row.payload, row.version, row.id)).json)))
+            else run("DELETE FROM objects WHERE id = ?", Scalar.Text(change.id))
+        }
+    } }
+
+    // The end of a pull from the start: what it didn't bring isn't the user's to see any more, unless it's still queued
+    fun finishPull(seen: Set<String>, position: Map<String, String?>) = open().run { transaction {
+        val gone = mutableListOf<String>()
+        run("SELECT id FROM objects WHERE id NOT IN (SELECT id FROM pending)") { row -> row.text(0).let { if (it !in seen) gone += it } }
+        prepare("DELETE FROM objects WHERE id = ?").use { delete -> gone.forEach { delete.run(Scalar.Text(it)) } }
+        position.forEach { (key, value) -> if (value == null) run("DELETE FROM sync WHERE key = ?", Scalar.Text(key)) else setSyncValue(this, key, value) }
+    } }
+
+    // The user lost the space: its objects, the queue and the position go, the owner stays
+    fun forget() = open().run { transaction {
+        for (table in listOf("objects", "pending")) run("DELETE FROM $table")
+        run("DELETE FROM sync WHERE key != 'user'")
+    } }
+
     // Applies rows from the remote in one transaction, older ones migrated, and returns their objects.
-    // A pull (with its page's cursor) applies rows up to the first one from a newer app version and moves the cursor just before it, returning that version.
+    // A pull (with its page's cursor) applies rows up to the first one from a newer app version and moves the cursor just before it, returning that version;
+    // without saving, the position stays where it was until finishPull.
     // A query (no cursor) never moves the cursor, and a newer row anywhere rolls the page back. A queued id keeps its local object, shown only while it still matches
-    fun applyRemote(rows: List<RemoteRow>, cursor: String? = null, filter: CompiledQuery? = null): Applied<T> = open().run { transaction {
+    fun applyRemote(rows: List<RemoteRow>, cursor: String? = null, access: String? = null, saving: Boolean = true, filter: CompiledQuery? = null): Applied<T> = open().run { transaction {
         val objects = mutableListOf<T>()
         var newer: Int? = null
         var reached: String? = null
@@ -205,7 +234,10 @@ internal class DatabaseCollection<T : Storable>(
                 reached = row.position
             }
         } } }
-        if (cursor != null) (if (newer == null) cursor else reached)?.let { setSyncValue(this, "cursor", it) }
+        if (cursor != null && saving) (if (newer == null) cursor else reached)?.let {
+            setSyncValue(this, "cursor", it)
+            if (access != null) setSyncValue(this, "access", access)
+        }
         Applied(objects, newer)
     } }
 
@@ -277,7 +309,7 @@ internal class DatabaseCollection<T : Storable>(
 
     // The file
 
-    private fun file() = File(folder.file(), model.storageName + if (synced) ".remote.sqlite" else ".sqlite")
+    private fun file() = File(folder.file(), model.storageName + (if (space != null) ".$space" else "") + (if (synced) ".remote.sqlite" else ".sqlite"))
 
     private fun closeDatabase() {
         try { database?.close() } finally { database = null }

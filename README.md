@@ -96,13 +96,15 @@ let recent = LiveCollection(notes, matching: Query().sorted(by: "title").limit(5
 
 List(recent.items) { Text($0.title) }                                  // SwiftUI updates by itself
 
-override func updateProperties() {                                     // and so does UIKit, when items is read here
+override func updateProperties() {                                     // and so does UIKit, when items is read here (iOS 26; see below for 18)
     super.updateProperties()
     show(recent.items)
 }
 
 recent.show(Query().sorted(by: "title").limit(100))                    // the next page, a search, another order
 ```
+
+On iOS 18, set `UIObservationTrackingEnabled` to true in Info.plist and read `items` in `viewWillLayoutSubviews()` instead.
 
 `isLoaded` tells "still loading" from "empty", and `error` says why the data couldn't be read. Letting go of the collection ends it.
 
@@ -151,8 +153,29 @@ try await tasks.sync()                                  // push the queue, pull 
 - Rows are pulled in the order the database committed them, so a slow transaction is never skipped. A transaction left open anywhere on the database holds pulls back until it ends.
 - An older app version can't overwrite a row a newer one wrote. `save(_:to: .remote)` throws `newerVersion`. A queued change is held on the device, while the rest of the queue uploads and the pull still runs. `sync()` then throws `newerVersion`, so you can ask the user to update. After the update, the held change uploads and replaces the row.
 - Local data of a type that moves to Supabase is queued for upload once.
-- `Supabase/spaces.sql` adds shared data: a space with members, roles and rules for each collection, for a league, a club or a team. The SQL is ready; the Swift and Kotlin calls for it come in 1.2.
 - `schema.sql` lets the publishable key insert into `snappy_events`, for `SupabaseReporter`. Without the reporter, revoke that grant, as the comment in the file says.
+
+### Spaces: data a league, a club or a team shares
+
+Run `Supabase/spaces.sql` after `schema.sql`. Make the space once in the SQL editor, with its join code and a rule for each collection. The comments in the file show how, and how to make the first admin.
+
+```swift
+let mine = try await Space.join(connection, code: code, name: name, details: ["mobile": mobile])
+mine.me.isApproved                                      // false until an admin approves
+
+let league = Space(connection, id: mine.spaceID)
+let games = Service<Game>(space: league)                // the same calls as any Service
+await games.keepSynced(every: .seconds(10))             // while a screen is open, until its task is cancelled
+
+try await league.members()                              // for admins: approve, setRole, remove, setCode
+```
+
+- The database enforces the rules, not the app. A rule lets every member, only the owner or only admins read or write a collection. A collection without a rule is closed.
+- `details`, such as a mobile number, are seen by that member and the admins only.
+- `MemberKeyed` gives each member one object per parent, such as an RSVP for a night. With an `owner` write rule nobody can answer twice or for someone else.
+- A queued change the server refuses is undone on the device, and the next `sync()` throws `notAllowed` once, or `refused` with the message from your own trigger as `reason`. The rest of the queue is saved.
+- A removed member's device drops the space's data at its next call to Supabase, which throws `notMember`.
+- A space's cache is its own file. Data the user already had on the device is never moved into it.
 
 ## Prototyping
 
@@ -179,7 +202,7 @@ Add `Example/SnappyNotes/Supabase.plist` (gitignored) with `url` set to `http://
 
 ## Requirements
 
-iOS, macOS, tvOS, watchOS and visionOS 26 and later, with Swift 6.2. The minimum moves up one major version each September. There are no dependencies.
+iOS 18, macOS 15, tvOS 18, watchOS 11 and visionOS 2 and later, with Swift 6.2. There are no dependencies.
 
 The file formats are checked in as golden files in `Tests/SnappyDBTests/Fixtures`, so other platforms can read and write the same data.
 

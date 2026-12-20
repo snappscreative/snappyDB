@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "SnappyDB",
-    platforms: [.iOS(.v26), .macOS(.v26), .tvOS(.v26), .watchOS(.v26), .visionOS(.v26)],
+    platforms: [.iOS(.v18), .macOS(.v15), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
     products: [
         // Tier 1, Basic: JSON files, SQLite, UserDefaults, local blobs, queries, change streams, migrations
         .library(name: "SnappyDB", targets: ["SnappyDB"]),

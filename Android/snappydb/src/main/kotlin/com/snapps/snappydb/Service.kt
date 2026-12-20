@@ -1,11 +1,17 @@
 package com.snapps.snappydb
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
 import java.io.File
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** The calls [LiveCollection] and most screens need, so you can pass a fake in tests and previews. */
 interface ServiceProtocol<T : Storable> {
@@ -29,6 +35,7 @@ class Service<T : Storable> internal constructor(private val model: Model<T>, ki
         data class File(val encrypted: Boolean, val backups: Boolean) : Kind
         data object Database : Kind
         data class Remote(val id: String) : Kind
+        data class Shared(val url: String, val space: String) : Kind
     }
 
     constructor(model: Model<T>, location: Location = Location.local, database: Boolean = false) :
@@ -50,10 +57,19 @@ class Service<T : Storable> internal constructor(private val model: Model<T>, ki
     constructor(model: Model<T>, supabase: SupabaseConnection, cache: Location = Location.local) :
         this(model, Kind.Remote("${supabase.url}#${supabase.table}"), cache, SupabaseClient(supabase, model.storageName))
 
+    /**
+     * Shared with everyone in a [Space], as the space's rules allow, with the same calls and a cache of its own on the phone.
+     * A queued change the rules refuse is undone on the phone, and the next [sync] throws NOT_ALLOWED or REFUSED once.
+     * When the user is removed from the space, calls throw NOT_MEMBER and the cache is emptied. Local data of the same type is never moved in.
+     */
+    constructor(model: Model<T>, space: Space, cache: Location = Location.local) :
+        this(model, Kind.Shared(space.connection.url, space.id), cache, SpaceClient(space.connection, space.id, model.storageName))
+
     // A name or an option that can't work is thrown by every call, not by the constructor, so a Service can be a property
     private val storage: Result<Collection<T>> = runCatching {
         if (!FileName.isPlain(model.storageName)) throw SnappyError.of(SnappyError.Kind.INVALID_NAME)
-        Registry.shared("${location.id}/${model.storageName}", "${model.javaClass.name} $kind") {
+        val file = model.storageName + if (kind is Kind.Shared) ".${kind.space}" else ""
+        Registry.shared("${location.id}/$file", "${model.javaClass.name} $kind") {
             val folder = Folder(location, wipes = environment.wipes)
             fun file(encrypted: Boolean, backups: Boolean) =
                 FileCollection(model, FileStore(folder::file, Crypt(encrypted, Lazily { environment.keyStore(model.storageName) }, environment.wipes), backups), environment.wipes)
@@ -63,6 +79,8 @@ class Service<T : Storable> internal constructor(private val model: Model<T>, ki
                 is Kind.File -> Collection(model, file(kind.encrypted, kind.backups), movable = listOf(database, cache), wipes = environment.wipes)
                 Kind.Database -> Collection(model, database, movable = listOf(file(encrypted = false, backups = false), cache), wipes = environment.wipes)
                 is Kind.Remote -> Collection(model, cache, cache, remote, listOf(file(encrypted = false, backups = false), database), environment.wipes)
+                // Nothing moves in: what the user kept on the phone isn't for the whole space
+                is Kind.Shared -> DatabaseCollection(model, folder, environment.sqlite, environment.wipes, synced = true, space = kind.space).let { Collection(model, it, it, remote, emptyList(), environment.wipes) }
             }
         }
     }
@@ -161,6 +179,20 @@ class Service<T : Storable> internal constructor(private val model: Model<T>, ki
 
     /** Pushes queued changes, then pulls every change since the last sync, deletes included, so the cache mirrors Supabase. */
     suspend fun sync() = collection().sync()
+
+    /**
+     * Syncs now and then every few seconds until it's cancelled, for a screen that has to stay current, such as a live score. Each sync is one small request when nothing changed.
+     * @param onError every failure, such as UNREACHABLE while offline or NOT_MEMBER; it goes on after each
+     */
+    suspend fun keepSynced(every: Duration = 10.seconds, onError: (Exception) -> Unit = {}) {
+        while (true) {
+            try { sync() } catch (_: CancellationException) {
+                // A wipe cancels the sync, not this
+                currentCoroutineContext().ensureActive()
+            } catch (error: Exception) { onError(error) }
+            delay(every.coerceAtLeast(1.seconds))
+        }
+    }
 
     /** Saves and deletes not in Supabase yet. */
     suspend fun pendingCount(): Int = collection().pendingCount()

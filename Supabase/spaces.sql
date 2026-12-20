@@ -169,6 +169,33 @@ begin
     where s.id = v_space and m.user_id = auth.uid();
 end $$;
 
+-- The caller's spaces, pending ones included: what an app asks at launch
+create or replace function public.snappy_space_mine()
+returns table (space_id uuid, space_name text, role text, status text, name text, details jsonb)
+language sql stable security invoker set search_path = '' as $$
+  select s.id, s.name, m.role, m.status, m.name, m.details
+  from public.snappy_space_members m join public.snappy_spaces s on s.id = m.space_id
+  where m.user_id = (select auth.uid()) order by m.joined_at, s.id
+$$;
+
+-- Everyone in the space with their details, for an admin
+create or replace function public.snappy_space_people(p_space uuid)
+returns table (user_id uuid, role text, status text, name text, details jsonb, joined_at timestamptz)
+language plpgsql stable security invoker set search_path = '' as $$
+begin
+  if public.snappy_space_role(p_space) <> 'admin' then raise exception 'snappy_not_allowed'; end if;
+  return query select m.user_id, m.role, m.status, m.name, m.details, m.joined_at
+    from public.snappy_space_members m where m.space_id = p_space order by m.joined_at, m.user_id;
+end $$;
+
+-- The join code, for an admin; null when nobody can join
+create or replace function public.snappy_space_code(p_space uuid) returns text
+language plpgsql stable security invoker set search_path = '' as $$
+begin
+  if public.snappy_space_role(p_space) <> 'admin' then raise exception 'snappy_not_allowed'; end if;
+  return (select c.code from public.snappy_space_codes c where c.space_id = p_space);
+end $$;
+
 -- The caller's own name and details (null keeps them), after the code has changed too
 create or replace function public.snappy_space_update_me(p_space uuid, p_name text, p_details jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -230,7 +257,7 @@ end $$;
 -- Saves and deletes a batch: [{"id": "\"n1\"", "payload": {...}}], where id is the object's id as JSON text and a null payload deletes it.
 -- Returns only what it refused, each with the reason and the row as it is on the server, so one refused change never holds back the rest:
 -- the phone puts the server's row back (found false: removes it) and tells the app. With p_atomic the first refusal raises and nothing is saved.
--- Owner collections: the id is "<parentID>:<memberID>" and the payload's id, parentID and memberID have to say the same,
+-- Owner collections: the id is "<parentID>:<memberID>", in small letters, and the payload's parentID and memberID, and its id when it has one, have to say the same,
 -- so a member has one row per parent and can't answer for someone else. Admins may write a member's row.
 -- An app's own trigger on snappy_space_objects can refuse a change with any message; it comes back as the reason 'refused' with that message
 create or replace function public.snappy_space_save(p_space uuid, p_collection text, p_version integer, p_changes jsonb, p_atomic boolean default false)
@@ -261,7 +288,7 @@ begin
       v_reason := 'not_allowed';
     elsif v_rule.write_rule = 'owner' then
       v_key := regexp_match(v_id::jsonb #>> '{}', '^(.+):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$');
-      if v_key is null or (v_payload is not null and (v_payload ->> 'id', v_payload ->> 'parentID', v_payload ->> 'memberID') is distinct from (v_key[1] || ':' || v_key[2], v_key[1], v_key[2])) then
+      if v_key is null or (v_payload is not null and (coalesce(v_payload ->> 'id', v_key[1] || ':' || v_key[2]), v_payload ->> 'parentID', v_payload ->> 'memberID') is distinct from (v_key[1] || ':' || v_key[2], v_key[1], v_key[2])) then
         v_reason := 'bad_id';
       else
         v_owner := v_key[2]::uuid;
@@ -378,13 +405,13 @@ end $$;
 
 -- Supabase lets every role run a new function by default
 revoke all on function public.snappy_space_roles(), public.snappy_space_reads(), public.snappy_space_role(uuid), public.snappy_space_access(uuid, text),
-  public.snappy_space_join(text, text, jsonb), public.snappy_space_update_me(uuid, text, jsonb), public.snappy_space_keep_admin(uuid, uuid),
+  public.snappy_space_join(text, text, jsonb), public.snappy_space_mine(), public.snappy_space_people(uuid), public.snappy_space_code(uuid), public.snappy_space_update_me(uuid, text, jsonb), public.snappy_space_keep_admin(uuid, uuid),
   public.snappy_space_set_member(uuid, uuid, text, text), public.snappy_space_remove_member(uuid, uuid), public.snappy_space_set_code(uuid, text),
   public.snappy_space_save(uuid, text, integer, jsonb, boolean), public.snappy_space_pull(uuid, text, text, xid8, bigint, integer),
   public.snappy_space_query(uuid, text, jsonb, jsonb, integer, integer), public.snappy_space_count(uuid, text, jsonb),
   public.snappy_space_create(text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.snappy_space_roles(), public.snappy_space_reads(), public.snappy_space_role(uuid), public.snappy_space_access(uuid, text),
-  public.snappy_space_join(text, text, jsonb), public.snappy_space_update_me(uuid, text, jsonb),
+  public.snappy_space_join(text, text, jsonb), public.snappy_space_mine(), public.snappy_space_people(uuid), public.snappy_space_code(uuid), public.snappy_space_update_me(uuid, text, jsonb),
   public.snappy_space_set_member(uuid, uuid, text, text), public.snappy_space_remove_member(uuid, uuid), public.snappy_space_set_code(uuid, text),
   public.snappy_space_save(uuid, text, integer, jsonb, boolean), public.snappy_space_pull(uuid, text, text, xid8, bigint, integer),
   public.snappy_space_query(uuid, text, jsonb, jsonb, integer, integer), public.snappy_space_count(uuid, text, jsonb) to authenticated;

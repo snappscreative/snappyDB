@@ -15,13 +15,19 @@ import kotlin.concurrent.withLock
 internal interface RemoteSource {
     class User(val token: String, val id: String)
     class Change(val id: String, val payload: String?)
-    class Page(val rows: List<RemoteRow>, val cursor: String?)
+    // What the user may read, when the remote says: the position is only good while it's the same
+    class Page(val rows: List<RemoteRow>, val cursor: String?, val access: String? = null)
+    // A change it won't take, with its own row when the user may see one
+    class Refusal(val id: String, val error: SnappyError, val row: RemoteRow?)
+    // The position isn't good any more: pull from the start
+    class AccessChanged : Exception()
 
     // The current token and the user it belongs to; null when signed out, notSignedIn for a token that names no user
     suspend fun signedIn(): User?
-    suspend fun push(changes: List<Change>, version: Int)
+    // Returns what it refused. All or nothing throws the first refusal instead
+    suspend fun push(changes: List<Change>, version: Int, allOrNothing: Boolean): List<Refusal>
     // Changes after a position, oldest first, with the position after the last one
-    suspend fun pull(after: String?, limit: Int): Page
+    suspend fun pull(after: String?, access: String?, limit: Int): Page
     suspend fun query(query: CompiledQuery): List<RemoteRow>
     suspend fun count(query: CompiledQuery): Int
 }
@@ -49,6 +55,8 @@ internal class Collection<T : Storable>(
     // Syncs waiting behind a running one share a single next one
     private val syncTurn = Mutex()
     private var syncs = 0
+    // A queued change the remote refused since the last sync, which tells the app
+    private var refused: SnappyError? = null
     // The token last checked against the cache's owner, valid until the next wipe
     private var checked: Pair<String, Int>? = null
 
@@ -141,7 +149,7 @@ internal class Collection<T : Storable>(
     private suspend fun pushNow(changes: List<RemoteSource.Change>, apply: () -> Unit) {
         oneRemoteCall { epoch ->
             prepareRemote(epoch)
-            remote!!.push(changes, model.version)
+            remote!!.push(changes, model.version, allOrNothing = true)
             io("save", epoch) { apply() }
         }
         notifyObservers()
@@ -222,7 +230,16 @@ internal class Collection<T : Storable>(
         return remoteTurn.withLock {
             currentCoroutineContext().ensureActive()
             if (wipes.current != epoch) throw CancellationException("SnappyDB was wiped")
-            body(epoch)
+            try {
+                body(epoch)
+            } catch (error: SnappyError) {
+                // Out of the space: the phone keeps nothing of it
+                if (cache != null && (error.kind == SnappyError.Kind.NOT_MEMBER || error.kind == SnappyError.Kind.PENDING_APPROVAL)) {
+                    io("forget", epoch) { cache.forget() }
+                    notifyObservers()
+                }
+                throw error
+            }
         }
     }
 
@@ -255,9 +272,25 @@ internal class Collection<T : Storable>(
         }
     }
 
+    // A space refuses one change at a time and takes the rest. A change that's only too old for a newer row is held like above, any other refusal is final:
+    // left in the queue it would be refused again before every sync
     private suspend fun push(changes: List<PendingChange>, epoch: Int) {
-        remote!!.push(changes.map { RemoteSource.Change(it.id, it.data) }, model.version)
-        io("push", epoch) { cache!!.clearPending(changes) }
+        val cache = cache!!
+        val refusals = remote!!.push(changes.map { RemoteSource.Change(it.id, it.data) }, model.version, allOrNothing = false).associateBy { it.id }
+        io("push", epoch) {
+            cache.clearPending(changes.filter { it.id !in refusals })
+            for (change in changes) {
+                val refusal = refusals[change.id] ?: continue
+                if (refusal.error.kind == SnappyError.Kind.NEWER_VERSION) {
+                    cache.hold(change, at = model.version, newer = refusal.error.version ?: (model.version + 1))
+                } else {
+                    cache.undo(change, refusal.row)
+                    refused = refusal.error
+                    SnappyEvent.send("refused", name, refusal.error)
+                }
+            }
+        }
+        if (refusals.isNotEmpty()) notifyObservers()
     }
 
     // Pulls page by page; a row from a newer app version stops the pull just before it, so it comes again after an update.
@@ -267,22 +300,37 @@ internal class Collection<T : Storable>(
         try {
             oneRemoteCall { epoch ->
                 prepareRemote(epoch)
-                var cursor = io("sync", epoch) { cache.syncValue("cursor") }
-                var pulled = 0
-                while (true) {
-                    val page = remote!!.pull(cursor, PAGE)
-                    if (page.rows.isEmpty()) break
-                    io("sync", epoch) { cache.applyRemote(page.rows, cursor = page.cursor) }.newer?.let { throw SnappyError.newerVersion(it) }
-                    cursor = page.cursor
-                    pulled += page.rows.size
-                    if (page.rows.size < PAGE) break
-                }
+                var pulled: Int? = null
+                var fromStart = false
+                while (pulled == null) try { pulled = pull(epoch, fromStart) } catch (_: RemoteSource.AccessChanged) { fromStart = true }
                 SnappyEvent.send("sync", name, details = mapOf("pulled" to pulled.toString()))
+                io("sync", epoch) { refused.also { refused = null } }?.let { throw it }
                 io("sync", epoch) { cache.heldVersion(at = model.version) }?.let { throw SnappyError.newerVersion(it) }
             }
         } finally {
             notifyObservers()
         }
+    }
+
+    // From the start, the saved position stays as it was until everything came, so an interrupted pull begins again
+    private suspend fun pull(epoch: Int, fromStart: Boolean): Int {
+        val cache = cache!!
+        var cursor = if (fromStart) null else io("sync", epoch) { cache.syncValue("cursor") }
+        var access = if (fromStart) null else io("sync", epoch) { cache.syncValue("access") }
+        val seen = HashSet<String>()
+        var pulled = 0
+        while (true) {
+            val page = remote!!.pull(cursor, access, PAGE)
+            if (page.rows.isEmpty()) break
+            io("sync", epoch) { cache.applyRemote(page.rows, page.cursor, page.access, saving = !fromStart) }.newer?.let { throw SnappyError.newerVersion(it) }
+            if (fromStart) page.rows.mapTo(seen) { it.id }
+            cursor = page.cursor
+            access = page.access
+            pulled += page.rows.size
+            if (page.rows.size < PAGE) break
+        }
+        if (fromStart) io("sync", epoch) { cache.finishPull(seen, mapOf("cursor" to cursor, "access" to access)) }
+        return pulled
     }
 
     // Skipped without streams; streams without a query share one read, and a wipe reads the now empty store

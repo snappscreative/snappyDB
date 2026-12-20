@@ -31,6 +31,7 @@ package struct RemoteRow: Sendable {
 
 // One SQLite file per type, <storageName>.sqlite: an objects table with each object's JSON as text, keyed by its id as JSON, and a meta table with type, schema and version.
 // Nothing is kept in memory; queries run in the database with json_extract.
+// A space's cache is <storageName>.<space>.remote.sqlite, beside the user's personal one.
 // As a remote cache it's <storageName>.remote.sqlite, with a pending table of writes not pushed yet (data null for a delete) and a sync table holding the pull position and the user
 package final class DatabaseCollection<T: Storable>: StoreBackend {
 
@@ -40,13 +41,15 @@ package final class DatabaseCollection<T: Storable>: StoreBackend {
     private var watch: WipeWatch
     private let schema = 1
     private let synced: Bool
-    private var fileName: String { synced ? "\(T.storageName).remote.sqlite" : "\(T.storageName).sqlite" }
+    private let space: String?
+    private var fileName: String { T.storageName + (space.map { "." + $0 } ?? "") + (synced ? ".remote.sqlite" : ".sqlite") }
     private static var upsert: String { "INSERT INTO objects (id, data) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data" }
 
     // MARK: init
     // synced queues every save and delete for the remote
-    package init(folder: Folder, wipes: WipeCounter, synced: Bool = false) {
+    package init(folder: Folder, wipes: WipeCounter, synced: Bool = false, space: String? = nil) {
         self.folder = folder
+        self.space = space
         self.watch = WipeWatch(wipes)
         self.synced = synced
     }
@@ -282,15 +285,71 @@ package final class DatabaseCollection<T: Storable>: StoreBackend {
     }
 
     package func setSyncValue(_ key: String, _ value: String) throws {
-        try open().run("INSERT INTO sync (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [.text(key), .text(value)])
+        try setSyncValue(key, value, in: open())
+    }
+
+    private func setSyncValue(_ key: String, _ value: String, in database: SQLiteDatabase) throws {
+        try database.run("INSERT INTO sync (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [.text(key), .text(value)])
+    }
+
+    // A queued change the remote refused for good: it leaves the queue and the remote's row comes back, or the object goes when there is none the user may see.
+    // One saved again meanwhile stays as it is
+    package func undo(_ change: PendingChange, row: RemoteRow?) throws {
+        let database = try open()
+        try Background.finish {
+            try database.transaction {
+                try database.run("DELETE FROM pending WHERE id = ? AND seq = ?", [.text(change.id), .integer(change.sequence)])
+                var queued = false
+                try database.run("SELECT 1 FROM pending WHERE id = ?", [.text(change.id)]) { _ in queued = true }
+                if queued { return }
+                if let row, let payload = row.payload, row.version <= T.version {
+                    let object = try DatabaseCollection.migrated(payload, from: row.version, id: row.id)
+                    try database.run(DatabaseCollection.upsert, [.text(row.id), .text(JSONFile.text(object))])
+                } else {
+                    try database.run("DELETE FROM objects WHERE id = ?", [.text(change.id)])
+                }
+            }
+        }
+    }
+
+    // The end of a pull from the start: what it didn't bring isn't the user's to see any more, unless it's still queued
+    package func finishPull(seen: Set<String>, cursor: String?, access: String?) throws {
+        let database = try open()
+        try Background.finish {
+            try database.transaction {
+                var gone: [String] = []
+                try database.run("SELECT id FROM objects WHERE id NOT IN (SELECT id FROM pending)") { row in
+                    let id = row.text(0)
+                    if !seen.contains(id) { gone.append(id) }
+                }
+                let delete = try database.prepare("DELETE FROM objects WHERE id = ?")
+                for id in gone { try delete.run([.text(id)]) }
+                try database.run("DELETE FROM sync WHERE key != 'user'")
+                for (key, value) in [("cursor", cursor), ("access", access)] {
+                    if let value { try setSyncValue(key, value, in: database) }
+                }
+            }
+        }
+    }
+
+    // The user lost the space: its objects, the queue and the position go, the owner stays
+    package func forget() throws {
+        let database = try open()
+        try Background.finish {
+            try database.transaction {
+                for table in ["objects", "pending"] { try database.run("DELETE FROM \(table)") }
+                try database.run("DELETE FROM sync WHERE key != 'user'")
+            }
+        }
     }
 
     // Applies rows from the remote in one transaction, older ones migrated, and returns their objects; an id with a queued change keeps, and returns, the local one.
     // A row from a newer app version throws newerVersion and nothing is applied
     @discardableResult
-    // A pull (with its page's cursor) applies rows up to the first one from a newer app version and moves the cursor just before it, returning that version.
+    // A pull (with its page's cursor) applies rows up to the first one from a newer app version and moves the cursor just before it, returning that version;
+    // without saving, the position stays where it was until finishPull.
     // A query (no cursor) never moves the cursor, and a newer row anywhere rolls the page back. A queued id keeps its local object, shown only while it still matches
-    package func applyRemote(_ rows: [RemoteRow], pull cursor: String?, matching filter: CompiledQuery?) throws -> (objects: [T], newer: Int?) {
+    package func applyRemote(_ rows: [RemoteRow], pull cursor: String?, access: String? = nil, saving: Bool = true, matching filter: CompiledQuery?) throws -> (objects: [T], newer: Int?) {
         let database = try open()
         return try Background.finish {
             try database.transaction {
@@ -319,8 +378,9 @@ package final class DatabaseCollection<T: Storable>: StoreBackend {
                     }
                     reached = row.position
                 }
-                if let cursor, let saved = newer == nil ? cursor : reached {
-                    try database.run("INSERT INTO sync (key, value) VALUES ('cursor', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [.text(saved)])
+                if saving, let cursor, let saved = newer == nil ? cursor : reached {
+                    try setSyncValue("cursor", saved, in: database)
+                    if let access { try setSyncValue("access", access, in: database) }
                 }
                 return (objects, newer)
             }

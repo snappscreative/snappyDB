@@ -39,6 +39,8 @@ final class MockSupabase: Sendable {
         var gates: [(path: String, entered: DispatchSemaphore, release: DispatchSemaphore)] = []
     }
 
+    // A space, when the test has one
+    let space: MockSpace?
     let host = "mock-\(UUID().uuidString.lowercased()).test"
     let state = Mutex(State())
 
@@ -46,7 +48,8 @@ final class MockSupabase: Sendable {
     private static let servers = Mutex<[String: MockSupabase]>([:])
 
     // MARK: init
-    init() {
+    init(space: MockSpace? = nil) {
+        self.space = space
         MockSupabase.servers.withLock { $0[host] = self }
     }
 
@@ -120,13 +123,14 @@ final class MockSupabase: Sendable {
         case .status(let code): return .success((code, Data(#"{"message":"mock failure"}"#.utf8)))
         case nil: break
         }
-        let bearer = request.value(forHTTPHeaderField: "Authorization").flatMap { SupabaseClient.subject(of: String($0.dropFirst("Bearer ".count))) }
+        let bearer = request.value(forHTTPHeaderField: "Authorization").flatMap { SupabaseAPI.subject(of: String($0.dropFirst("Bearer ".count))) }
         if path == "/rest/v1/snappy_events" {
             state.withLock { $0.events.append((body, bearer != nil)) }
             return .success((201, Data()))
         }
         guard let user = bearer else { return .success((401, Data(#"{"message":"JWT required"}"#.utf8))) }
         let json = (try? JSONSerialization.jsonObject(with: body)) ?? [:]
+        if let space, path.hasPrefix("/rest/v1/rpc/snappy_space_") { return .success(space.answer(String(path.dropFirst("/rest/v1/rpc/".count)), json as? [String: Any] ?? [:], user: user)) }
         switch path {
         case "/rest/v1/snappy_objects": return .success(upsert(json as? [[String: Any]] ?? [], user: user))
         case "/rest/v1/rpc/snappy_pull": return .success((200, pull(json as? [String: Any] ?? [:], user: user)))

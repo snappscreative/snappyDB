@@ -23,6 +23,8 @@ Nothing to start: the library's manifest does it before your `Application` runs.
 | SQLite | `Service<Note>(database: .local)` | `Service(Note, database = true)` |
 | Encrypted, with a backup | `Service<Note>(encryptionEnabled: true, backupEnabled: true)` | `Service(Note, encryptionEnabled = true, backupEnabled = true)` |
 | Synced | `Service<Note>(supabase: connection)` | `Service(Note, connection)` |
+| Shared in a space | `Service<Game>(space: league)` | `Service(Game, league)` |
+| Joining a space | `Space.join(connection, code: code, name: name)` | `Space.join(connection, code, name)` |
 | Which answers | `fetch(query, from: .remoteFirst)` | `fetch(query, from = ReadPolicy.REMOTE_FIRST)` |
 | Live list | `LiveCollection(notes)` | `LiveCollection(notes, viewModelScope)` |
 | One value | `SingleValueService<Settings>(name: "Settings")` | `SingleValueService("Settings", Settings.serializer())` |

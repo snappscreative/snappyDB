@@ -10,6 +10,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift test
+      # The package's minimum iOS, which a Mac's tests don't compile for
+      - run: swift build --triple arm64-apple-ios18.0 --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --scratch-path .build-ios
 
   android:
     runs-on: ubuntu-latest

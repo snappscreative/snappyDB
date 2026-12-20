@@ -70,12 +70,17 @@ select t.is((select role || '/' || status from public.snappy_space_join('WINTER-
 select t.is((select count(*) from public.snappy_space_members where details ? 'mobile'), 3::bigint, 'the admin sees every number');
 select t.as_user(2);
 select t.is((select string_agg(details ->> 'mobile', ',') from public.snappy_space_members), '555-0102', 'a member sees only their own number');
+select t.is((select space_name || '/' || status || '/' || name from public.snappy_space_mine()), 'Indoor league/approved/Two', 'my spaces');
+select t.is(t.refusal($$select * from public.snappy_space_people(t.s())$$), 'snappy_not_allowed', 'a member cannot list people');
+select t.is(t.refusal($$select public.snappy_space_code(t.s())$$), 'snappy_not_allowed', 'a member cannot read the code');
 select t.is(t.refusal($$select public.snappy_space_set_member(t.s(), t.u(2), null, 'admin')$$), 'snappy_not_allowed', 'a member cannot change roles');
 select t.is(t.refusal($$select public.snappy_space_remove_member(t.s(), t.u(3))$$), 'snappy_not_allowed', 'a member cannot remove others');
 select t.is(t.refusal($$select public.snappy_space_set_code(t.s(), 'HACKED-26')$$), 'snappy_not_allowed', 'a member cannot change the code');
 
 -- Rules: members read what the admin writes
 select t.as_user(1);
+select t.is((select string_agg(name || ' ' || (details ->> 'mobile'), ',') from public.snappy_space_people(t.s())), 'Organiser 555-0101,Two 555-0102,Three 555-0103', 'the admin lists people');
+select t.is(public.snappy_space_code(t.s()), 'WINTER-26', 'the admin reads the code');
 select t.is((select count(*) from public.snappy_space_save(t.s(), 'Game', 1, '[{"id": "\"g1\"", "payload": {"id": "g1", "n": 1}}, {"id": "\"g2\"", "payload": {"id": "g2", "n": 2}}]')), 0::bigint, 'the admin writes games');
 select t.is(t.refusal($$select * from public.snappy_space_save(t.s(), 'Gmae', 1, '[]')$$), 'snappy_no_rule|Gmae', 'a misspelled collection is closed');
 select t.as_user(2);
@@ -103,6 +108,7 @@ select t.is((select string_agg(reason, ',') from public.snappy_space_save(t.s(),
     jsonb_set(t.own('n1', 2, 'yes'), '{payload,memberID}', to_jsonb(t.u(3))),
     jsonb_set(t.own('n1', 2, 'yes'), '{payload,id}', '"n1:x"'),
     t.own('n1', 2, 'yes') #- '{payload,memberID}'))), 'bad_id,bad_id,bad_id,bad_id,bad_id', 'extra or mislabelled answers');
+select t.is((select count(*) from public.snappy_space_save(t.s(), 'Rsvp', 1, jsonb_build_array(t.own('n1', 2, 'yes') #- '{payload,id}'))), 0::bigint, 'a payload may leave the id out');
 select from public.snappy_space_save(t.s(), 'Rsvp', 1, jsonb_build_array(t.own('n1', 2, 'no')));
 select t.is((select string_agg(payload ->> 'response', ',') from public.snappy_space_query(t.s(), 'Rsvp')), 'no', 'answering again replaces the answer');
 select t.as_user(3);

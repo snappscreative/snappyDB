@@ -84,6 +84,13 @@ public extension Service {
         self.init(.remote(id: connection.url.absoluteString + "#" + connection.table), location: location, remote: SupabaseClient(connection: connection, collection: T.storageName))
     }
 
+    /// Shared with everyone in a `Space`, as the space's rules allow, with the same calls and a cache of its own on the device.
+    /// A queued change the rules refuse is undone on the device, and the next `sync()` throws `notAllowed` or `refused` once.
+    /// When the user is removed from the space, calls throw `notMember` and the cache is emptied. Local data of the same type is never moved in.
+    init(space: Space, cache location: Location = .local) {
+        self.init(.shared(id: space.connection.url.absoluteString, space: space.id), location: location, remote: SpaceClient(connection: space.connection, space: space.id, collection: T.storageName))
+    }
+
     /// `remoteOnly` asks Supabase or throws, `remoteFirst` falls back to the cache with the reason, `cacheOnly` never asks.
     /// A Service that isn't synced answers from its own storage, as `.cache(nil)`. Fetched objects are kept in the cache for the next offline read; `sync()` makes it complete.
     func fetch(_ query: Query<T> = Query(), from policy: ReadPolicy) async throws -> Fetched<T> {
@@ -123,6 +130,15 @@ public extension Service {
     /// Pushes queued changes, then pulls every change since the last sync, deletes included, so the cache mirrors Supabase. A sync already running is joined.
     func sync() async throws {
         try await collection().sync()
+    }
+
+    /// Syncs now and then every few seconds until its task is cancelled, for a screen that has to stay current, such as a live score. Each sync is one small request when nothing changed.
+    /// `onError` gets every failure, such as `unreachable` while offline or `notMember`; it goes on after each.
+    func keepSynced(every interval: Duration = .seconds(10), onError: @Sendable (any Error) -> Void = { _ in }) async {
+        while !Task.isCancelled {
+            do { try await sync() } catch where !(error is CancellationError) { onError(error) } catch {}
+            try? await Task.sleep(for: max(interval, .seconds(1)))
+        }
     }
 
     /// Saves and deletes not in Supabase yet.
