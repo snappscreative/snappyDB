@@ -28,20 +28,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Stand-in auth schema
-        run: |
-          psql -v ON_ERROR_STOP=1 <<'SQL'
-          create role anon; create role authenticated;
-          create schema auth;
-          create table auth.users (id uuid primary key);
-          create function auth.uid() returns uuid language sql stable as $$
-            select nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')::uuid $$;
-          grant usage on schema auth to anon, authenticated;
-          grant execute on function auth.uid() to anon, authenticated;
-          SQL
+        run: psql -v ON_ERROR_STOP=1 -f Supabase/tests/auth-stub.sql
       - name: Schema runs, twice
         run: |
-          psql -v ON_ERROR_STOP=1 -f Supabase/schema.sql
-          psql -v ON_ERROR_STOP=1 -f Supabase/schema.sql
+          for run in 1 2; do
+            psql -v ON_ERROR_STOP=1 -f Supabase/schema.sql
+            psql -v ON_ERROR_STOP=1 -f Supabase/spaces.sql
+          done
       - name: Schema behaves
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
@@ -77,3 +70,5 @@ jobs:
             assert (select count(*) from public.snappy_objects) = 0, 'another user sees rows';
           end $$;
           SQL
+      - name: Spaces behave
+        run: psql -v ON_ERROR_STOP=1 -f Supabase/tests/spaces.sql
