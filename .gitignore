@@ -4,3 +4,5 @@
 xcuserdata/
 DerivedData/
 Example/SnappyNotes/Supabase.plist
+supabase/.branches
+supabase/.temp

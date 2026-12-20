@@ -161,7 +161,20 @@ try await tasks.sync()                                  // push the queue, pull 
 
 ## Example
 
-`Example/SnappyNotes` has one tab per tier and a Storage tab with a wipe button. Generate the project with `xcodegen` in `Example/`. For the Supabase tab, add `Example/SnappyNotes/Supabase.plist` with `url` and `key`; the file is gitignored.
+`Example/SnappyNotes` has one tab per tier and a Storage tab with a wipe button.
+
+**Open the app.** Clone the repo, install [XcodeGen](https://github.com/yonaskolb/XcodeGen), and run `xcodegen` in `Example/` to generate `SnappyNotes.xcodeproj`.
+
+**Supabase tab, local.** The Sync tab needs a Supabase project and anonymous sign-ins. To try it without a hosted project, run [Supabase](https://supabase.com/docs/guides/local-development) locally from the repo root (Docker required):
+
+```bash
+supabase start
+supabase status   # API URL and anon key
+```
+
+Add `Example/SnappyNotes/Supabase.plist` (gitignored) with `url` set to `http://127.0.0.1:54321` and `key` to the local **anon** `publishable` key from `supabase status`. The repo’s `supabase/` folder already enables anonymous sign-ins and applies `Supabase/schema.sql` on start.
+
+**Supabase tab, hosted.** Or create a project on [supabase.com](https://supabase.com), run `Supabase/schema.sql` in the SQL editor, turn on **Anonymous sign-ins** under Authentication, and put the project `url` and publishable `key` in `Supabase.plist`. Supabase’s free plan only allows two active projects, so local development is a good way to experiment without using a slot.
 
 ## Requirements
 
