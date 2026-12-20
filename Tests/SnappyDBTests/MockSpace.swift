@@ -83,7 +83,7 @@ final class MockSpace: @unchecked Sendable {
 
     // Function to its parameters, true for those with a default
     static let signatures: [String: [String: Bool]] = {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Supabase/spaces.sql")
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../supabase/spaces.sql")
         let sql = try! String(contentsOf: file, encoding: .utf8)
         var found: [String: [String: Bool]] = [:]
         for part in sql.components(separatedBy: "create or replace function public.").dropFirst() {

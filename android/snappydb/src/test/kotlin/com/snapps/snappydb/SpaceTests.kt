@@ -142,7 +142,7 @@ internal class MockSpace : Transport {
     companion object {
         // Function to its parameters, true for those with a default
         val signatures: Map<String, Map<String, Boolean>> by lazy {
-            val sql = File(System.getProperty("snappydb.sql") ?: "../../Supabase/spaces.sql").readText()
+            val sql = File(System.getProperty("snappydb.sql") ?: "../../supabase/spaces.sql").readText()
             Regex("create or replace function public\\.(\\w+)\\((.*?)\\)\\s*returns", RegexOption.DOT_MATCHES_ALL).findAll(sql).associate { match ->
                 match.groupValues[1] to match.groupValues[2].split(Regex(",\\s*(?=p_)")).filter { it.isNotBlank() }.associate { it.trim().substringBefore(' ') to (" default " in it) }
             }

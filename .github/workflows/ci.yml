@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: Android
+        working-directory: android
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -48,10 +48,10 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          working-directory: Android
+          working-directory: android
           script: ./gradlew :snappydb-android:connectedCheck
 
-  # Runs Supabase/schema.sql on plain Postgres, with a stand-in for Supabase's auth schema and roles
+  # Runs supabase/schema.sql on plain Postgres, with a stand-in for Supabase's auth schema and roles
   schema:
     runs-on: ubuntu-latest
     services:
@@ -68,12 +68,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Stand-in auth schema
-        run: psql -v ON_ERROR_STOP=1 -f Supabase/tests/auth-stub.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/auth-stub.sql
       - name: Schema runs, twice
         run: |
           for run in 1 2; do
-            psql -v ON_ERROR_STOP=1 -f Supabase/schema.sql
-            psql -v ON_ERROR_STOP=1 -f Supabase/spaces.sql
+            psql -v ON_ERROR_STOP=1 -f supabase/schema.sql
+            psql -v ON_ERROR_STOP=1 -f supabase/spaces.sql
           done
       - name: Schema behaves
         run: |
@@ -111,4 +111,4 @@ jobs:
           end $$;
           SQL
       - name: Spaces behave
-        run: psql -v ON_ERROR_STOP=1 -f Supabase/tests/spaces.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/spaces.sql

@@ -1,6 +1,6 @@
 # SnappyDB
 
-Typed storage for Swift apps, in three tiers, and [for Android](Android/README.md) with the same files and tables. Start with JSON files and SQLite, add encryption and iCloud when the data needs protecting, and sync with Supabase when it needs a server. Each tier uses the same `Service` calls, so moving up a tier is a one-line change.
+Typed storage for Swift apps, in three tiers, and [for Android](android/README.md) with the same files and tables. Start with JSON files and SQLite, add encryption and iCloud when the data needs protecting, and sync with Supabase when it needs a server. Each tier uses the same `Service` calls, so moving up a tier is a one-line change.
 
 | <img src="docs/images/basic.gif" width="240"> | <img src="docs/images/advanced.gif" width="240"> | <img src="docs/images/supabase.gif" width="240"> |
 |:---:|:---:|:---:|
@@ -13,7 +13,7 @@ Typed storage for Swift apps, in three tiers, and [for Android](Android/README.m
 | Import | `SnappyDB` | `SnappyDBAdvanced` | `SnappyDBSupabase` |
 | Storage | JSON files, SQLite, UserDefaults, local blobs | Encryption with Keychain keys, backups, iCloud blobs, app groups | Supabase with a SQLite cache on the device |
 | Tools | Query, change streams, migrations, `replace(with:)`, `verify()`, `reset()`, wipe, events | `restoreBackup()`, shared Keychain access groups | Read and write policies, `sync()`, `pendingCount()`, event reporter |
-| Setup | None | App Groups or iCloud capability, only for those | A Supabase project and `Supabase/schema.sql` |
+| Setup | None | App Groups or iCloud capability, only for those | A Supabase project and `supabase/schema.sql` |
 
 **Which tier?**
 
@@ -133,7 +133,7 @@ let photos = BlobService(folder: "Photos", iCloud: .visibleInFiles)
 
 ## BaaS: Supabase
 
-Run `Supabase/schema.sql` once in your project. Then:
+Run `supabase/schema.sql` once in your project. Then:
 
 ```swift
 import SnappyDBSupabase
@@ -157,7 +157,7 @@ try await tasks.sync()                                  // push the queue, pull 
 
 ### Spaces: data a league, a club or a team shares
 
-Run `Supabase/spaces.sql` after `schema.sql`. Make the space once in the SQL editor, with its join code and a rule for each collection. The comments in the file show how, and how to make the first admin.
+Run `supabase/spaces.sql` after `schema.sql`. Make the space once in the SQL editor, with its join code and a rule for each collection. The comments in the file show how, and how to make the first admin.
 
 ```swift
 let mine = try await Space.join(connection, code: code, name: name, details: ["mobile": mobile])
@@ -196,9 +196,9 @@ supabase start
 supabase status   # API URL and anon key
 ```
 
-Add `Example/SnappyNotes/Supabase.plist` (gitignored) with `url` set to `http://127.0.0.1:54321` and `key` to the local **anon** `publishable` key from `supabase status`. The repo’s `supabase/` folder already enables anonymous sign-ins and applies `Supabase/schema.sql` on start.
+Add `Example/SnappyNotes/Supabase.plist` (gitignored) with `url` set to `http://127.0.0.1:54321` and `key` to the local **anon** `publishable` key from `supabase status`. The repo’s `supabase/` folder already enables anonymous sign-ins and applies `supabase/schema.sql` on start.
 
-**Supabase tab, hosted.** Or create a project on [supabase.com](https://supabase.com), run `Supabase/schema.sql` in the SQL editor, turn on **Anonymous sign-ins** under Authentication, and put the project `url` and publishable `key` in `Supabase.plist`. Supabase’s free plan only allows two active projects, so local development is a good way to experiment without using a slot.
+**Supabase tab, hosted.** Or create a project on [supabase.com](https://supabase.com), run `supabase/schema.sql` in the SQL editor, turn on **Anonymous sign-ins** under Authentication, and put the project `url` and publishable `key` in `Supabase.plist`. Supabase’s free plan only allows two active projects, so local development is a good way to experiment without using a slot.
 
 ## Requirements
 

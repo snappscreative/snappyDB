@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Space
 
-/// Data that the members of a league, a club or a team share, from `Supabase/spaces.sql` in the SnappyDB repo.
+/// Data that the members of a league, a club or a team share, from `supabase/spaces.sql` in the SnappyDB repo.
 ///
 /// ```swift
 /// let mine = try await Space.join(connection, code: code, name: name, details: ["mobile": mobile])   // pending until an admin approves

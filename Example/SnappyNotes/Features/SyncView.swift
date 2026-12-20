@@ -37,7 +37,7 @@ struct SyncView: View {
                         Text(task.title).foregroundStyle(Style.Palette.text).card()
                     }
                 } else {
-                    EmptyStateView(symbol: "key", title: "No Supabase project", message: "Add Supabase.plist with url and key, and run Supabase/schema.sql in the project.", tint: Style.Palette.purple)
+                    EmptyStateView(symbol: "key", title: "No Supabase project", message: "Add Supabase.plist with url and key, and run supabase/schema.sql in the project.", tint: Style.Palette.purple)
                 }
             }
         )

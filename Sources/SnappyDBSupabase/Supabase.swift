@@ -16,7 +16,7 @@ public struct SupabaseConnection: Sendable {
     let session: URLSession
 
     // MARK: init
-    /// `accessToken` returns nil when nobody is signed in, otherwise a token that hasn't expired. It runs on every call, so keep it cheap. The table and its functions come from `Supabase/schema.sql` in the repo.
+    /// `accessToken` returns nil when nobody is signed in, otherwise a token that hasn't expired. It runs on every call, so keep it cheap. The table and its functions come from `supabase/schema.sql` in the repo.
     public init(url: URL, apiKey: String, table: String = "snappy_objects", timeout: TimeInterval = 15, accessToken: @escaping @Sendable () async throws -> String?) {
         self.init(url: url, apiKey: apiKey, table: table, timeout: timeout, session: .shared, accessToken: accessToken)
     }

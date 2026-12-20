@@ -21,7 +21,7 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * Where a [Service] syncs: the project's URL, its publishable key, and the signed-in user's access token from the app's own sign-in.
- * @param table from `Supabase/schema.sql` in the SnappyDB repo, with its functions
+ * @param table from `supabase/schema.sql` in the SnappyDB repo, with its functions
  * @param accessToken returns null when nobody is signed in, otherwise a token that hasn't expired. It runs on every call, so keep it cheap.
  */
 class SupabaseConnection internal constructor(val url: String, val apiKey: String, val table: String, val timeoutMillis: Int, internal val transport: Transport, internal val accessToken: suspend () -> String?) {

@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Data that the members of a league, a club or a team share, from `Supabase/spaces.sql` in the SnappyDB repo.
+ * Data that the members of a league, a club or a team share, from `supabase/spaces.sql` in the SnappyDB repo.
  *
  * ```
  * val mine = Space.join(connection, code, name, mapOf("mobile" to mobile))   // PENDING until an admin approves

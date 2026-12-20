@@ -1,4 +1,4 @@
--- Tests for spaces.sql: psql -v ON_ERROR_STOP=1 -f Supabase/tests/spaces.sql, on a database with auth-stub.sql, schema.sql and spaces.sql
+-- Tests for spaces.sql: psql -v ON_ERROR_STOP=1 -f supabase/tests/spaces.sql, on a database with auth-stub.sql, schema.sql and spaces.sql
 \set QUIET on
 \pset tuples_only on
 
