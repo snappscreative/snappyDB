@@ -1,12 +1,17 @@
 name: ci
+
+# Manual only, per the Snapps standard: checks and tests run on the Mac before each push (snapps hooks from snappyDeploy),
+# so this uses no Actions minutes unless started from the Actions tab.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   swift:
     runs-on: macos-26
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: swift test
@@ -15,6 +20,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: android
@@ -24,11 +30,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          # Downloads the Gradle dependencies once and reuses them, so runs are faster and Maven Central is not asked
+          # for the same files three times at once (it answered 429 Too Many Requests on Dec 22)
+          cache: gradle
       - run: ./gradlew :snappydb:test :snappydb-android:assembleRelease :snappydb-android:compileDebugAndroidTestKotlin
 
   # The Keystore, SharedPreferences and the bundled SQLite, on the oldest Android supported and a recent one
   phone:
+    # After the unit tests: skips the emulators when those fail, and starts from the dependency cache android filled
+    needs: android
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +51,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          # Downloads the Gradle dependencies once and reuses them, so runs are faster and Maven Central is not asked
+          # for the same files three times at once (it answered 429 Too Many Requests on Dec 22)
+          cache: gradle
       - name: Let the emulator use the machine's virtualization
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -54,6 +69,7 @@ jobs:
   # Runs supabase/schema.sql on plain Postgres, with a stand-in for Supabase's auth schema and roles
   schema:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17

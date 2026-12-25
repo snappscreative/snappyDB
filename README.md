@@ -29,7 +29,7 @@ Each import includes the tiers below it. Pick the highest one you need.
 In Xcode, choose **File › Add Package Dependencies**, enter `https://github.com/snappsengineering/snappyDB`, and add the product for your tier. With SwiftPM:
 
 ```swift
-.package(url: "https://github.com/snappsengineering/snappyDB", from: "1.0.0")
+.package(url: "https://github.com/snappsengineering/snappyDB", from: "1.2.0")
 ```
 
 ## Quick start
