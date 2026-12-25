@@ -1,19 +1,75 @@
-name: test
+name: ci
+
+# Manual only, per the Snapps standard: checks and tests run on the Mac before each push (snapps hooks from snappyDeploy),
+# so this uses no Actions minutes unless started from the Actions tab.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   swift:
     runs-on: macos-26
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: swift test
+      # The package's minimum iOS, which a Mac's tests don't compile for
+      - run: swift build --triple arm64-apple-ios18.0 --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --scratch-path .build-ios
 
-  # Runs Supabase/schema.sql on plain Postgres, with a stand-in for Supabase's auth schema and roles
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          # Downloads the Gradle dependencies once and reuses them, so runs are faster and Maven Central is not asked
+          # for the same files three times at once (it answered 429 Too Many Requests on Dec 22)
+          cache: gradle
+      - run: ./gradlew :snappydb:test :snappydb-android:assembleRelease :snappydb-android:compileDebugAndroidTestKotlin
+
+  # The Keystore, SharedPreferences and the bundled SQLite, on the oldest Android supported and a recent one
+  phone:
+    # After the unit tests: skips the emulators when those fail, and starts from the dependency cache android filled
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          # Downloads the Gradle dependencies once and reuses them, so runs are faster and Maven Central is not asked
+          # for the same files three times at once (it answered 429 Too Many Requests on Dec 22)
+          cache: gradle
+      - name: Let the emulator use the machine's virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          working-directory: android
+          script: ./gradlew :snappydb-android:connectedCheck
+
+  # Runs supabase/schema.sql on plain Postgres, with a stand-in for Supabase's auth schema and roles
   schema:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17
@@ -28,20 +84,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Stand-in auth schema
-        run: |
-          psql -v ON_ERROR_STOP=1 <<'SQL'
-          create role anon; create role authenticated;
-          create schema auth;
-          create table auth.users (id uuid primary key);
-          create function auth.uid() returns uuid language sql stable as $$
-            select nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')::uuid $$;
-          grant usage on schema auth to anon, authenticated;
-          grant execute on function auth.uid() to anon, authenticated;
-          SQL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/auth-stub.sql
       - name: Schema runs, twice
         run: |
-          psql -v ON_ERROR_STOP=1 -f Supabase/schema.sql
-          psql -v ON_ERROR_STOP=1 -f Supabase/schema.sql
+          for run in 1 2; do
+            psql -v ON_ERROR_STOP=1 -f supabase/schema.sql
+            psql -v ON_ERROR_STOP=1 -f supabase/spaces.sql
+          done
       - name: Schema behaves
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
@@ -77,3 +126,5 @@ jobs:
             assert (select count(*) from public.snappy_objects) = 0, 'another user sees rows';
           end $$;
           SQL
+      - name: Spaces behave
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/spaces.sql

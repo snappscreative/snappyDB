@@ -34,6 +34,15 @@ public struct SnappyError: Error, Hashable, Sendable {
         case misconfigured
         case appGroupUnavailable
         case differentUser
+        case notMember
+        case pendingApproval
+        case notAllowed
+        case refused
+        case wrongCode
+        case nameRequired
+        case lastAdmin
+        case codeTaken
+        case codeTooShort
     }
 
     // MARK: Public Properties
@@ -56,6 +65,21 @@ public struct SnappyError: Error, Hashable, Sendable {
     public static let appGroupUnavailable = SnappyError(kind: .appGroupUnavailable)
     /// Another Supabase user is signed in than the one the cache belongs to. Every call throws it until `SnappyOperation.wipe()`; signed out, local reads still work.
     public static let differentUser = SnappyError(kind: .differentUser)
+    /// The user isn't in the space, or was removed. The device's copy of its data is gone.
+    public static let notMember = SnappyError(kind: .notMember)
+    /// The user joined the space and waits for an admin.
+    public static let pendingApproval = SnappyError(kind: .pendingApproval)
+    /// The user's role, or the collection's rule, doesn't allow it. A queued change that was refused has been undone on the device.
+    public static let notAllowed = SnappyError(kind: .notAllowed)
+    /// The app's own database trigger refused it; `reason` is its message. A queued change that was refused has been undone on the device.
+    public static let refused = SnappyError(kind: .refused)
+    public static let wrongCode = SnappyError(kind: .wrongCode)
+    public static let nameRequired = SnappyError(kind: .nameRequired)
+    /// The space would have no admin left.
+    public static let lastAdmin = SnappyError(kind: .lastAdmin)
+    /// Another space uses this join code.
+    public static let codeTaken = SnappyError(kind: .codeTaken)
+    public static let codeTooShort = SnappyError(kind: .codeTooShort)
 
     public static func unsupportedSchema(_ schema: Int) -> SnappyError {
         SnappyError(kind: .unsupportedSchema(schema))
@@ -93,6 +117,11 @@ public struct SnappyError: Error, Hashable, Sendable {
         case .newerVersion(let version), .migrationFailed(let version): return version
         default: return nil
         }
+    }
+
+    /// What the app's own trigger said, for refused
+    public var reason: String? {
+        kind == .refused ? detail : nil
     }
 
     /// The HTTP status Supabase answered with, for httpStatus
@@ -172,6 +201,14 @@ public struct SnappyError: Error, Hashable, Sendable {
         SnappyError(kind: .httpStatus(code), detail: message)
     }
 
+    package static func notAllowed(reason: String?) -> SnappyError {
+        SnappyError(kind: .notAllowed, detail: reason)
+    }
+
+    package static func refused(reason: String?) -> SnappyError {
+        SnappyError(kind: .refused, detail: reason)
+    }
+
     // The kind alone, for reports: no paths, values or messages
     package var name: String {
         switch kind {
@@ -197,6 +234,15 @@ public struct SnappyError: Error, Hashable, Sendable {
         case .misconfigured: return "misconfigured"
         case .appGroupUnavailable: return "appGroupUnavailable"
         case .differentUser: return "differentUser"
+        case .notMember: return "notMember"
+        case .pendingApproval: return "pendingApproval"
+        case .notAllowed: return "notAllowed"
+        case .refused: return "refused"
+        case .wrongCode: return "wrongCode"
+        case .nameRequired: return "nameRequired"
+        case .lastAdmin: return "lastAdmin"
+        case .codeTaken: return "codeTaken"
+        case .codeTooShort: return "codeTooShort"
         }
     }
 
@@ -257,6 +303,15 @@ extension SnappyError: LocalizedError {
         case .misconfigured: return "The same file is already open with other options" + (detail.map { ": \($0)." } ?? ".")
         case .appGroupUnavailable: return "The app group isn't available: add it to the App Groups capability of the app and its extensions."
         case .differentUser: return "Another Supabase user is signed in than the one this cache belongs to. Run SnappyOperation.wipe() at sign-out, then sync again."
+        case .notMember: return "The user isn't in this space."
+        case .pendingApproval: return "An admin hasn't approved the user for this space yet."
+        case .notAllowed: return "The space doesn't allow this" + (detail.map { ": \($0)." } ?? ".")
+        case .refused: return "The server refused the change" + (detail.map { ": \($0)." } ?? ".")
+        case .wrongCode: return "No space has this join code."
+        case .nameRequired: return "A name is required to join."
+        case .lastAdmin: return "The space needs another admin first."
+        case .codeTaken: return "Another space already uses this join code."
+        case .codeTooShort: return "A join code needs at least 6 characters."
         case .keychain(let status): return "Keychain error \(status): \(SecCopyErrorMessageString(status, nil) as String? ?? "unknown")."
         }
     }

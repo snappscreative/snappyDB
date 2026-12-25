@@ -161,8 +161,8 @@ private func folder(_ location: Location) throws -> URL {
     }
 
     @Test func tokenSubjectIsRead() {
-        #expect(SupabaseClient.subject(of: MockSupabase.token("user-1")) == "user-1")
-        #expect(SupabaseClient.subject(of: "not a jwt") == nil)
+        #expect(SupabaseAPI.subject(of: MockSupabase.token("user-1")) == "user-1")
+        #expect(SupabaseAPI.subject(of: "not a jwt") == nil)
     }
 }
 

@@ -9,13 +9,45 @@ package struct RemoteChange: Sendable {
     package let payload: Data?
 }
 
+// Rows with the position after the last one, and what the user may read when the remote says: the position is only good while that's the same
+package struct RemotePage: Sendable {
+    package let rows: [RemoteRow]
+    package let cursor: String?
+    package let access: String?
+
+    package init(rows: [RemoteRow], cursor: String?, access: String? = nil) {
+        self.rows = rows
+        self.cursor = cursor
+        self.access = access
+    }
+}
+
+// A change the remote won't take, with its own row when the user may see one
+package struct RemoteRefusal: Sendable {
+    package let id: String
+    package let error: SnappyError
+    package let row: RemoteRow?
+
+    package init(id: String, error: SnappyError, row: RemoteRow?) {
+        self.id = id
+        self.error = error
+        self.row = row
+    }
+}
+
+// The position isn't good any more: pull from the start
+package struct AccessChanged: Error {
+    package init() {}
+}
+
 // What a BaaS add-on provides: a few calls the sync engine runs; every failure is a SnappyError
 package protocol RemoteSource: Sendable {
     // The current token and the user it belongs to; nil when signed out, notSignedIn for a token that names no user
     func signedIn() async throws -> (token: String, user: String)?
-    func push(_ changes: [RemoteChange], version: Int) async throws
-    // Changes after a position, oldest first, with the position after the last one
-    func pull(after cursor: String?, limit: Int) async throws -> (rows: [RemoteRow], cursor: String?)
+    // Returns what it refused. All or nothing throws the first refusal instead
+    func push(_ changes: [RemoteChange], version: Int, allOrNothing: Bool) async throws -> [RemoteRefusal]
+    // Changes after a position, oldest first
+    func pull(after cursor: String?, access: String?, limit: Int) async throws -> RemotePage
     func query(_ query: CompiledQuery) async throws -> [RemoteRow]
     func count(_ query: CompiledQuery) async throws -> Int
 }
@@ -43,6 +75,8 @@ package actor Collection<T: Storable> {
     private var syncing: Task<Void, Error>?
     private var remoteBusy = false
     private var remoteWaiters: [CheckedContinuation<Void, Never>] = []
+    // A queued change the remote refused since the last sync, which tells the app
+    private var refused: SnappyError?
     // The token last checked against the cache's owner, valid until the next wipe
     private var checked: (token: String, epoch: Int)?
     private let wipes: WipeCounter
@@ -197,7 +231,7 @@ package actor Collection<T: Storable> {
         defer { notify() }
         try await oneRemoteCall { epoch in
             try await prepareRemote(epoch)
-            try await remote.push(changes, version: T.version)
+            _ = try await remote.push(changes, version: T.version, allOrNothing: true)
             try run(issued: epoch) { try cache.write(objects, queued: false, skippingQueued: true) }
         }
     }
@@ -208,7 +242,7 @@ package actor Collection<T: Storable> {
         defer { notify() }
         try await oneRemoteCall { epoch in
             try await prepareRemote(epoch)
-            try await remote.push(changes, version: T.version)
+            _ = try await remote.push(changes, version: T.version, allOrNothing: true)
             try run(issued: epoch) { try cache.remove(ids, queued: false, skippingQueued: true) }
         }
     }
@@ -295,7 +329,16 @@ package actor Collection<T: Storable> {
         }
         try Task.checkCancellation()
         guard wipes.current == epoch else { throw CancellationError() }
-        return try await body(epoch)
+        do {
+            return try await body(epoch)
+        } catch let error as SnappyError where error == .notMember || error == .pendingApproval {
+            // Out of the space: the device keeps nothing of it
+            if let cache {
+                try run(issued: epoch) { try cache.forget() }
+                notify()
+            }
+            throw error
+        }
     }
 
     // The user check, then queued changes go first
@@ -308,18 +351,16 @@ package actor Collection<T: Storable> {
     // A page the remote refuses as older than its rows is sent again one change at a time, and the refused ones are held at this version,
     // so the rest still sync; after an app update raises the version they're pushed again and replace the remote row
     private func push(_ epoch: Int) async throws {
-        guard let cache, let remote else { return }
+        guard let cache else { return }
         while true {
             let changes = try run(issued: epoch) { try cache.pending(limit: Self.pageSize, notHeldAt: T.version) }
             guard !changes.isEmpty else { return }
             do {
-                try await remote.push(changes.map { RemoteChange(id: $0.id, payload: $0.data) }, version: T.version)
-                try run(issued: epoch) { try cache.clearPending(changes) }
+                try await push(changes, epoch)
             } catch let error as SnappyError where error.isNewerVersion {
                 for change in changes {
                     do {
-                        try await remote.push([RemoteChange(id: change.id, payload: change.data)], version: T.version)
-                        try run(issued: epoch) { try cache.clearPending([change]) }
+                        try await push([change], epoch)
                     } catch let error as SnappyError where error.isNewerVersion {
                         try run(issued: epoch) { try cache.hold(change, at: T.version, newer: error.version ?? T.version + 1) }
                     }
@@ -329,27 +370,69 @@ package actor Collection<T: Storable> {
         }
     }
 
+    // A space refuses one change at a time and takes the rest. A change that's only too old for a newer row is held like above, any other refusal is final:
+    // left in the queue it would be refused again before every sync
+    private func push(_ changes: [PendingChange], _ epoch: Int) async throws {
+        guard let cache, let remote else { return }
+        let list = try await remote.push(changes.map { RemoteChange(id: $0.id, payload: $0.data) }, version: T.version, allOrNothing: false)
+        let refusals = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        try run(issued: epoch) {
+            try cache.clearPending(changes.filter { refusals[$0.id] == nil })
+            for change in changes {
+                guard let refusal = refusals[change.id] else { continue }
+                if refusal.error.isNewerVersion {
+                    try cache.hold(change, at: T.version, newer: refusal.error.version ?? T.version + 1)
+                } else {
+                    try cache.undo(change, row: refusal.row)
+                    refused = refusal.error
+                    SnappyEvent.send("refused", collection: T.storageName, error: refusal.error)
+                }
+            }
+        }
+        if !refusals.isEmpty { notify() }
+    }
+
     // Pulls page by page; a row from a newer app version stops the pull just before it, so it comes again after an update.
     // Streams hear about every page applied, even when a later one fails
     private func runSync() async throws {
-        guard let cache, let remote else { return }
+        guard let cache else { return }
         defer { notify() }
         try await oneRemoteCall { epoch in
             try await prepareRemote(epoch)
-            var cursor = try run(issued: epoch) { try cache.syncValue("cursor") }
-            var pulled = 0
-            while true {
-                let page = try await remote.pull(after: cursor, limit: Self.pageSize)
-                guard !page.rows.isEmpty else { break }
-                let applied = try run(issued: epoch) { try cache.applyRemote(page.rows, pull: page.cursor, matching: nil) }
-                if let newer = applied.newer { throw SnappyError.newerVersion(newer) }
-                cursor = page.cursor
-                pulled += page.rows.count
-                guard page.rows.count == Self.pageSize else { break }
+            var pulled: Int?
+            var fromStart = false
+            while pulled == nil {
+                do { pulled = try await pull(epoch, fromStart: fromStart) } catch is AccessChanged { fromStart = true }
             }
-            SnappyEvent.send("sync", collection: T.storageName, details: ["pulled": String(pulled)])
+            SnappyEvent.send("sync", collection: T.storageName, details: ["pulled": String(pulled ?? 0)])
+            if let error = refused {
+                refused = nil
+                throw error
+            }
             if let held = try run(issued: epoch, { try cache.heldVersion(at: T.version) }) { throw SnappyError.newerVersion(held) }
         }
+    }
+
+    // From the start, the saved position stays as it was until everything came, so an interrupted pull begins again
+    private func pull(_ epoch: Int, fromStart: Bool) async throws -> Int {
+        guard let cache, let remote else { return 0 }
+        var cursor = fromStart ? nil : try run(issued: epoch) { try cache.syncValue("cursor") }
+        var access = fromStart ? nil : try run(issued: epoch) { try cache.syncValue("access") }
+        var seen: Set<String> = []
+        var pulled = 0
+        while true {
+            let page = try await remote.pull(after: cursor, access: access, limit: Self.pageSize)
+            guard !page.rows.isEmpty else { break }
+            let applied = try run(issued: epoch) { try cache.applyRemote(page.rows, pull: page.cursor, access: page.access, saving: !fromStart, matching: nil) }
+            if let newer = applied.newer { throw SnappyError.newerVersion(newer) }
+            if fromStart { seen.formUnion(page.rows.map(\.id)) }
+            cursor = page.cursor
+            access = page.access
+            pulled += page.rows.count
+            guard page.rows.count == Self.pageSize else { break }
+        }
+        if fromStart { try run(issued: epoch) { try cache.finishPull(seen: seen, cursor: cursor, access: access) } }
+        return pulled
     }
 
     // Called once from init, after every property is set
