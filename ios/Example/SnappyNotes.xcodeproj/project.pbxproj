@@ -32,7 +32,7 @@
 		3448D6C1EC76D987B097D516 /* NotesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesScreen.swift; sourceTree = "<group>"; };
 		431EFC36B1D872189CE574A0 /* EmptyStateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyStateView.swift; sourceTree = "<group>"; };
 		450789DB226E931434A2BB4D /* SyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncView.swift; sourceTree = "<group>"; };
-		4BBD5064754CF7371C8BC3B3 /* snappydb */ = {isa = PBXFileReference; lastKnownFileType = folder; name = snappydb; path = ..; sourceTree = SOURCE_ROOT; };
+		4BBD5064754CF7371C8BC3B3 /* snappydb */ = {isa = PBXFileReference; lastKnownFileType = folder; name = snappydb; path = ../..; sourceTree = SOURCE_ROOT; };
 		50A5EA7E1120D116F36FA5E8 /* SnappyNotesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnappyNotesApp.swift; sourceTree = "<group>"; };
 		52E2E961D7A9A07799D7F291 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		5517CD4402926123F1DAA574 /* ScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenView.swift; sourceTree = "<group>"; };
@@ -178,7 +178,7 @@
 			mainGroup = B30D1B02B4023C1D52528C02;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				B15A6051FC172A817B944902 /* XCLocalSwiftPackageReference ".." */,
+				B15A6051FC172A817B944902 /* XCLocalSwiftPackageReference "../.." */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5A8AB2787B547C6123D0FD88 /* Products */;
@@ -406,9 +406,9 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		B15A6051FC172A817B944902 /* XCLocalSwiftPackageReference ".." */ = {
+		B15A6051FC172A817B944902 /* XCLocalSwiftPackageReference "../.." */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ..;
+			relativePath = ../..;
 		};
 /* End XCLocalSwiftPackageReference section */
 

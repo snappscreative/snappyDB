@@ -1,4 +1,4 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement { repositories { google(); mavenCentral() } }
-rootProject.name = "SnappyDB"
-include(":snappydb", ":snappydb-android")
+rootProject.name = "snappydb-android"
+include(":snappydb", ":snappydb-android", ":snappydb-test")

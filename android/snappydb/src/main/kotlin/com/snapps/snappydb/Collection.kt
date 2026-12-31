@@ -334,7 +334,7 @@ internal class Collection<T : Storable>(
     }
 
     // Skipped without streams; streams without a query share one read, and a wipe reads the now empty store
-    private fun notifyObservers() = lock.withLock {
+    private fun notifyObservers(): Unit = lock.withLock {
         if (observers.isEmpty()) return
         val all by lazy { read(null) }
         for (observer in observers.values.toList()) (if (observer.query == null) all else read(observer.query))?.let(observer.send)

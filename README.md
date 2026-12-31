@@ -26,10 +26,10 @@ Each import includes the tiers below it. Pick the highest one you need.
 
 ## Install
 
-In Xcode, choose **File › Add Package Dependencies**, enter `https://github.com/snappsengineering/snappyDB`, and add the product for your tier. With SwiftPM:
+In Xcode, choose **File › Add Package Dependencies**, enter `https://github.com/snappscreative/snappyDB`, and add the product for your tier. With SwiftPM:
 
 ```swift
-.package(url: "https://github.com/snappsengineering/snappyDB", from: "1.2.0")
+.package(url: "https://github.com/snappscreative/snappyDB", from: "1.3.0")
 ```
 
 ## Quick start
@@ -185,9 +185,9 @@ try await league.members()                              // for admins: approve, 
 
 ## Example
 
-`Example/SnappyNotes` has one tab per tier and a Storage tab with a wipe button.
+`ios/Example/SnappyNotes` has one tab per tier and a Storage tab with a wipe button.
 
-**Open the app.** Clone the repo, install [XcodeGen](https://github.com/yonaskolb/XcodeGen), and run `xcodegen` in `Example/` to generate `SnappyNotes.xcodeproj`.
+**Open the app.** Clone the repo, install [XcodeGen](https://github.com/yonaskolb/XcodeGen), and run `xcodegen` in `ios/Example/` to generate `SnappyNotes.xcodeproj`.
 
 **Supabase tab, local.** The Sync tab needs a Supabase project and anonymous sign-ins. To try it without a hosted project, run [Supabase](https://supabase.com/docs/guides/local-development) locally from the repo root (Docker required):
 
@@ -196,7 +196,7 @@ supabase start
 supabase status   # API URL and anon key
 ```
 
-Add `Example/SnappyNotes/Supabase.plist` (gitignored) with `url` set to `http://127.0.0.1:54321` and `key` to the local **anon** `publishable` key from `supabase status`. The repo’s `supabase/` folder already enables anonymous sign-ins and applies `supabase/schema.sql` on start.
+Add `ios/Example/SnappyNotes/Supabase.plist` (gitignored) with `url` set to `http://127.0.0.1:54321` and `key` to the local **anon** `publishable` key from `supabase status`. The repo’s `supabase/` folder already enables anonymous sign-ins and applies `supabase/schema.sql` on start.
 
 **Supabase tab, hosted.** Or create a project on [supabase.com](https://supabase.com), run `supabase/schema.sql` in the SQL editor, turn on **Anonymous sign-ins** under Authentication, and put the project `url` and publishable `key` in `Supabase.plist`. Supabase’s free plan only allows two active projects, so local development is a good way to experiment without using a slot.
 
@@ -204,7 +204,7 @@ Add `Example/SnappyNotes/Supabase.plist` (gitignored) with `url` set to `http://
 
 iOS 18, macOS 15, tvOS 18, watchOS 11 and visionOS 2 and later, with Swift 6.2. There are no dependencies.
 
-The file formats are checked in as golden files in `Tests/SnappyDBTests/Fixtures`, so other platforms can read and write the same data.
+The file formats are checked in as golden files in `ios/Tests/SnappyDBTests/Fixtures`, so other platforms can read and write the same data.
 
 ## License
 

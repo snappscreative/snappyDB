@@ -58,3 +58,11 @@ Both apps have to write the same JSON. Use the same `storageName`, `version` and
 ```
 
 `snappydb` is plain Kotlin; `snappydb-android` adds the start-up, SharedPreferences and the Keystore. An app depends on the second.
+
+## Host unit tests
+
+An Android app's `testDebugUnitTest` runs on the host JVM, where `sqlite-bundled` resolves to its Android library and can't load `sqliteJni`. Add `snappydb-test` to the app's unit tests so SQLite-backed storage (`database = true`) works there. It brings the JVM build of `sqlite-bundled`, and it stays out of the APK and AAB.
+
+```kotlin
+testImplementation("com.snapps:snappydb-test")
+```

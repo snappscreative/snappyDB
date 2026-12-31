@@ -3,7 +3,7 @@
 .swiftpm/
 xcuserdata/
 DerivedData/
-Example/SnappyNotes/Supabase.plist
+Supabase.plist
 supabase/.branches
 supabase/.temp
 .build-ios/

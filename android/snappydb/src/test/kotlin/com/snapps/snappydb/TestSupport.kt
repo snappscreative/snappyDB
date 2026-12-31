@@ -66,7 +66,7 @@ class MemoryPreferences(override val id: String = java.util.UUID.randomUUID().to
 internal val sqlite: SqliteDriver = System.getProperty("snappydb.sqlite")?.let { Class.forName(it).getField("INSTANCE").get(null) as SqliteDriver } ?: BundledSqlite
 
 // The files the Swift tests check against too
-fun fixture(name: String) = File(System.getProperty("snappydb.fixtures") ?: "../../Tests/SnappyDBTests/Fixtures", name).readBytes()
+fun fixture(name: String) = File(System.getProperty("snappydb.fixtures") ?: "../../ios/Tests/SnappyDBTests/Fixtures", name).readBytes()
 
 internal fun environment(keys: KeyStore = MemoryKeyStore(), wipes: WipeCounter = WipeCounter()) = Environment(wipes, { keys }, sqlite)
 

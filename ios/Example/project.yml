@@ -5,7 +5,7 @@ options:
     iOS: "26.0"
 packages:
   SnappyDB:
-    path: ..
+    path: ../..
 targets:
   SnappyNotes:
     type: application

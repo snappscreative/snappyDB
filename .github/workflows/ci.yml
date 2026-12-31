@@ -1,7 +1,5 @@
 name: ci
 
-# Manual only, per the Snapps standard: checks and tests run on the Mac before each push (snapps hooks from snappyDeploy),
-# so this uses no Actions minutes unless started from the Actions tab.
 on:
   workflow_dispatch:
 

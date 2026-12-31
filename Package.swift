@@ -13,12 +13,13 @@ let package = Package(
         .library(name: "SnappyDBSupabase", targets: ["SnappyDBSupabase"])
     ],
     targets: [
-        .target(name: "SnappyDB"),
-        .target(name: "SnappyDBAdvanced", dependencies: ["SnappyDB"]),
-        .target(name: "SnappyDBSupabase", dependencies: ["SnappyDB", "SnappyDBAdvanced"]),
+        .target(name: "SnappyDB", path: "ios/Sources/SnappyDB"),
+        .target(name: "SnappyDBAdvanced", dependencies: ["SnappyDB"], path: "ios/Sources/SnappyDBAdvanced"),
+        .target(name: "SnappyDBSupabase", dependencies: ["SnappyDB", "SnappyDBAdvanced"], path: "ios/Sources/SnappyDBSupabase"),
         .testTarget(
             name: "SnappyDBTests",
             dependencies: ["SnappyDB", "SnappyDBAdvanced", "SnappyDBSupabase"],
+            path: "ios/Tests/SnappyDBTests",
             resources: [.copy("Fixtures")]
         )
     ]
